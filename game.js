@@ -190,15 +190,16 @@ function dialog(s,title,html,action,back){
   $('back').hidden=!back;$('back').textContent=back||'';
   setState(s);
 }
+const howTo='Быстро проведи через весь фрукт пальцем или с зажатой кнопкой мыши. Неполный взмах оставит надрез.';
 function help(){
   if(mode===3){
-    dialog('help','Забег','<p>Режь свайпами. '+modes[mode].rules+'</p>'+
+    dialog('help','Забег','<p>'+howTo+'</p><p>'+modes[mode].rules+'</p>'+
       '<p><b>Волна 4</b> · Кокос даёт щит</p><p><b>Волна 5</b> · Гранат даёт 6 XP</p>'+
       '<p><b>Волна 6</b> · Лунная дыня замедляет фрукты и удваивает очки</p>','Понятно');
     return;
   }
   dialog('help',modes[mode].name,
-    '<p>Сделай свайп пальцем или мышью с зажатой кнопкой. Тап и удержание не режут.</p><p>'+modes[mode].rules+'</p>'+
+    '<p>'+howTo+'</p><p>'+modes[mode].rules+'</p>'+
     '<p>Фрукт <b>+10</b>, кусочек <b>+3</b>. Комбо до <b>×5</b>.</p><div class="bonuses"></div>',
     'Понятно');
   const effects=['Очки ×2 · 5 с','Замедление · 5 с','Ливень · 6 с',mode===1?'+5 с к раунду':'Долгое комбо · 8 с'];
@@ -227,7 +228,7 @@ function start(){
   score=elapsed=boost=wave=chain=chainLeft=fruits=bestChain=recuts=0;
   lives=3;remain=60;nextWave=.12;nextBonus=rand(2,3);bonusOrder=[];lastPattern='';lastSide=0;untilRest=4;
   $('score').textContent=0;
-  $('hint').textContent=(matchMedia('(pointer:coarse)').matches?'Смахни пальцем':'Зажми кнопку мыши и проведи')+' · Режь и кусочки!';
+  $('hint').textContent=(matchMedia('(pointer:coarse)').matches?'Проведи пальцем':'Зажми кнопку мыши и проведи')+' быстро через весь фрукт';
   $('hint').style.opacity=1;
   if(run)stageHint();
   $('status').innerHTML=mode===0?icon('heart').repeat(3):mode===2?icon('zen'):'60';
@@ -618,36 +619,48 @@ function strike(f,cut,angle,speed){
   updateHud();
 }
 
-function swipe(a,b,speed=unit*16){
-  const angle=Math.atan2(b.y-a.y,b.x-a.x);
+function swipe(a,b,speed,motion){
   const dx=b.x-a.x,dy=b.y-a.y;
-  // Resolve the intersections in travel order, including bonuses and bombs.
   const hits=[];
   for(const f of bodies){
     if(f.delay>0||(f.depth&&(f.age<.1||f.depth>=volume.maxCuts||f.area*f.r*f.r<225)))continue;
-    const t=((f.x-a.x)*dx+(f.y-a.y)*dy)/(dx*dx+dy*dy);
-    const nearest=clamp(t,0,1);
-    const distance=Math.hypot(a.x+dx*nearest-f.x,a.y+dy*nearest-f.y);
-    if(distance>f.r*2.2)continue;
+    const t=clamp(((f.x-a.x)*dx+(f.y-a.y)*dy)/(dx*dx+dy*dy),0,1);
+    const distance=Math.hypot(a.x+dx*t-f.x,a.y+dy*t-f.y);
+    const prev=motion.passes.get(f);
+    if(!prev&&distance>f.r*2.2)continue;
     if(f.kind===7||f.kind===8){
       if(distance<=f.r*(f.kind===8?.83:.95))hits.push({f,t,cut:null});
-    }else{
-      if(f.solid){
-        if(f.contourAge!==f.age){
-          f.poly=volume.outline(f);
-          f.contourAge=f.age;
-        }
-      }
-      const cut=slices.split(f,a,b);
-      if(cut)hits.push({f,t,cut});
+      continue;
     }
+    if(f.solid&&f.contourAge!==f.age){
+      f.poly=volume.outline(f);
+      f.contourAge=f.age;
+    }
+    const pass=slices.trace(f,a,b,prev);
+    if(!pass||pass.exited)motion.passes.delete(f);
+    else motion.passes.set(f,pass);
+    if(!pass)continue;
+    const {start,tip}=pass;
+    const length=Math.hypot(tip.x-start.x,tip.y-start.y);
+    const moved=Math.hypot(b.x-pass.x,b.y-pass.y);
+    if(!f.depth&&length*f.r>7&&moved>7)f.nick={start,tip};
+    // A moving fruit crossing a nearly stationary pointer is not a swipe.
+    if(!pass.entered||!pass.exited||moved<length*f.r*.72)continue;
+    const cut=slices.split(f,start,tip);
+    if(cut)hits.push({f,t,cut});
   }
-  for(const {f,cut} of hits.sort((a,b)=>a.t-b.t)){
+  // Bank crossings until this same gesture clears the minimum distance.
+  for(const hit of hits.sort((a,b)=>a.t-b.t))motion.pending.push(hit);
+  if(!motion.active||!motion.pending.length)return;
+  for(const {f,cut} of motion.pending){
     if(state!=='play')break;
-    bodies.splice(bodies.indexOf(f),1);
+    const index=bodies.indexOf(f);
+    if(index<0)continue;
+    const angle=cut?cut.angle+f.angle:Math.atan2(dy,dx);
+    bodies.splice(index,1);
     strike(f,cut,angle,speed);
   }
-  if(!hits.length)return;
+  motion.pending.length=0;
   if(run?.done&&state==='play')end();
   if(flashes.length>limits.flashes)flashes.splice(0,flashes.length-limits.flashes);
   // Prioritize intact targets and recently cut pieces during a large combo.
@@ -657,7 +670,7 @@ function swipe(a,b,speed=unit*16){
   }
 }
 const bladePower=speed=>clamp(speed/(unit*30),0,1);
-const minSwipe=()=>clamp(unit*.62,22,38);
+const minSwipe=()=>clamp(unit*1.7,60,128);
 function point(e){return {x:e.clientX,y:e.clientY,t:clock,ms:e.timeStamp}}
 scene.onpointerdown=e=>{
   if((state!=='play'&&state!=='menu')||e.button!==0)return;
@@ -674,32 +687,30 @@ function move(e){
   trail.lastPoint=b;
   const speed=len*1000/Math.max(3,b.ms-a.ms);
   b.power=bladePower(speed);
-  // Measure displacement per pointer, independent of fading visual samples.
-  // Stationary jitter must never accumulate into an armed stroke.
-  const min=minSwipe();
-  if(!trail.motion||b.ms-a.ms>100){
-    trail.motion={anchor:a,active:false,pending:[a]};
+  // Measure net travel, never the summed length of pointer jitter. A pause
+  // or reversal starts a fresh gesture, even if the finger stays down.
+  const min=minSwipe(),prev=trail.motion;
+  const reverse=prev&&(b.x-a.x)*prev.dx+(b.y-a.y)*prev.dy<0;
+  if(!prev||reverse||b.ms-a.ms>120||(!prev.active&&b.ms-prev.anchor.ms>180)||
+     (prev.active&&b.ms-prev.anchor.ms>100)){
+    trail.motion={anchor:a,active:false,path:[a],passes:new Map(),pending:[]};
   }
   const m=trail.motion;
-  const moved=p=>Math.hypot(b.x-p.x,b.y-p.y);
-  if(m.active&&b.ms-m.anchor.ms>92){
-    m.active=false;m.pending=[a];
-  }
+  m.dx=b.x-a.x;m.dy=b.y-a.y;
+  const moved=Math.hypot(b.x-m.anchor.x,b.y-m.anchor.y);
   if(!m.active){
-    const path=m.pending;
-    while(path.length>1&&(b.ms-path[0].ms>160||path.length>60))path.shift();
-    path.push(b);
-    if(moved(path[0])<min||speed<=55)return;
-    m.active=true;m.anchor=b;
-    // Keep the original curve through the first fruit, even at high input rates.
-    for(let i=1;i<path.length&&state==='play';i++)swipe(path[i-1],path[i],speed);
-    trail.length=0;trail.push(...path);
-    m.pending=null;
+    m.path.push(b);
+    if(moved>=min&&b.ms-m.anchor.ms<=180&&speed>=min*4){
+      m.active=true;m.anchor=b;
+      trail.length=0;trail.push(...m.path);
+      m.path=null;
+    }
   }else{
-    if(moved(m.anchor)>=min*.4)m.anchor=b;
-    if(speed>55&&state==='play')swipe(a,b,speed);
+    if(moved>=min*.4)m.anchor=b;
     trail.push(b);
   }
+  if(state==='play')swipe(a,b,speed,m);
+  if(!m.active)return;
   sound.swoop(speed,knife);
   if(trail.length>72)trail.shift();
 }
@@ -961,6 +972,7 @@ function gameArt(){
     g.restore();
   }
   volume.draw(g,bodies,width,height,dpr);
+  for(const f of bodies)if(f.nick)slices.drawNick(g,f);
   for(const d of drops){
     const r=d.size*Math.min(1,d.life*4);
     if(d.type==='spark'){shine(g,d.x,d.y,r*1.8,'#fff5b7',clock*5);continue}

@@ -1,7 +1,7 @@
 // A run owns its upgrades. Only its final score can outlive the match.
 const journey=(()=>{
   const stages=[
-    {goal:10,fruit:[0,1,2,3,6],bonus:[7],title:'Собирай опыт за разрезы'},
+    {goal:10,fruit:[0,1,2,3,6],bonus:[7],title:'Проведи быстрым свайпом от края до края фрукта'},
     {goal:14,fruit:[4,5],bonus:[12],title:'Сливы, лимоны и ледяная груша',first:12},
     {goal:18,fruit:[9,10],bonus:[14],title:'Питайя, персик и долгое комбо. Берегись бомб!',first:14},
     {goal:22,fruit:[11],bonus:[15],title:'Кокос даёт защиту от одной ошибки',first:15},
@@ -11,7 +11,7 @@ const journey=(()=>{
   // Integer units keep the displayed increment and the applied cap identical.
   // Time is stored in milliseconds, relative sizes and probabilities in percent.
   const balance={
-    size:{group:'aim',title:'Размер фруктов',note:'Проще зацепить обычный фрукт краем.',kind:0,
+    size:{group:'aim',title:'Размер фруктов',note:'Легче попасть по мелким фруктам.',kind:0,
       start:100,step:8,cap:132},
     flight:{group:'aim',title:'Время полёта',note:'Больше времени поймать фрукты вместе.',kind:9,
       start:100,step:8,cap:132},

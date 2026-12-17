@@ -50,6 +50,8 @@ nav button{width:var(--round);height:var(--round);font-size:calc(var(--round)*.5
 #boost{top:calc(var(--pad) + var(--round) + env(safe-area-inset-top) + 10px);font-size:clamp(12px,2.4vmin,27px);width:98%;white-space:normal}
 #boost span{display:inline-block;margin:.15em;padding:.2em .56em;border-radius:20px;background:#1a0927df;border:1px solid currentColor}
 #heading.rules{font-size:1.55em}
+#overlay[data-state=help] #details{margin-top:.65em}
+#overlay[data-state=help] #details p{margin:.5em 0}
 .bonuses{display:grid;grid-template-columns:repeat(2,1fr);gap:.5em;margin-top:.7em}
 .bonuses div{padding:.32em;font-size:.73em;border-radius:.7em;background:#211347}
 .bonuses canvas{position:static;width:2.6em;height:2.6em;vertical-align:middle}

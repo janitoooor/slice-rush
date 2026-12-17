@@ -160,8 +160,31 @@ const slices = (() => {
     const c=Math.cos(f.angle),s=Math.sin(f.angle);
     return {x:x*c+y*s+f.cx,y:y*c-x*s+f.cy};
   }
-  function split(f,from,to){
-    const a=local(f,from),b=local(f,to);
+  // Clip just this pointer sample against the convex silhouette. A pass starts
+  // outside the peel and may take many samples to reach the opposite edge.
+  function trace(f,from,to,pass){
+    const a=pass?.tip||local(f,from),b=local(f,to);
+    const dx=b.x-a.x,dy=b.y-a.y;
+    let enter=-Infinity,exit=Infinity;
+    for(let i=0;i<f.poly.length;i++){
+      const p=f.poly[i],q=f.poly[(i+1)%f.poly.length];
+      const ex=q.x-p.x,ey=q.y-p.y;
+      const side=ex*(a.y-p.y)-ey*(a.x-p.x),delta=ex*dy-ey*dx;
+      if(Math.abs(delta)<1e-10){
+        if(side<0)return;
+      }else if(delta>0)enter=Math.max(enter,-side/delta);
+      else exit=Math.min(exit,-side/delta);
+      if(enter>=exit||enter>1||exit<0)return;
+    }
+    const at=t=>({x:a.x+dx*t,y:a.y+dy*t});
+    const t=Math.max(0,enter);
+    if(!pass)pass={start:at(t),entered:enter>=-1e-6,
+      x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t};
+    pass.tip=at(Math.min(1,exit));
+    pass.exited=exit<=1;
+    return pass;
+  }
+  function split(f,a,b){
     const len=Math.hypot(b.x-a.x,b.y-a.y);
     if(len<.001) return;
     const u=(b.x-a.x)/len,v=(b.y-a.y)/len;
@@ -179,11 +202,31 @@ const slices = (() => {
     }
     if(hits.length!==2) return;
     const [start,end]=hits.map(along).sort((x,y)=>x-y);
-    if(end<0||start>len) return;
+    // A tangent only scores the peel. Tumble can change a shard's contour
+    // slightly between samples, so allow a small tolerance on its entry.
+    if(start<-.08||end>len+.001||(!f.depth&&end-start<1.2))return;
     const parts=halves.map(poly=>({poly,...measure(poly)}));
     if(parts.some(p=>p.area<Math.max(.058,64/(f.r*f.r)))) return;
     const mid=(end+start)/2;
     return {parts,x:a.x+u*mid,y:a.y+v*mid,w:(end-start)/2,angle:Math.atan2(v,u)};
+  }
+  function drawNick(g,f){
+    const {start,tip}=f.nick;
+    const dx=tip.x-start.x,dy=tip.y-start.y,len=Math.hypot(dx,dy);
+    const w=Math.min(.13,len*.22);
+    g.save();
+    g.translate(f.x,f.y);g.rotate(f.angle);g.scale(f.r,f.r);
+    g.translate(start.x-f.cx,start.y-f.cy);g.rotate(Math.atan2(dy,dx));
+    // A dark lip, exposed flesh and a thin highlight along the lower edge.
+    g.beginPath();g.moveTo(0,0);
+    g.quadraticCurveTo(len*.42,-w,len,0);
+    g.quadraticCurveTo(len*.36,w,0,0);
+    g.lineWidth=.035;g.strokeStyle='#49091b';g.stroke();g.clip();
+    g.drawImage(faces[f.kind],0,-len*.44,len,len);
+    g.fillStyle='#650a24aa';g.fillRect(0,-w,len,w);
+    g.strokeStyle='#fff5b9';g.lineWidth=.024;
+    g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(len*.36,w*.8,len,0);g.stroke();
+    g.restore();
   }
   function paint(f,cut,part,side){
     const g=surface();
@@ -204,5 +247,5 @@ const slices = (() => {
     g.fillStyle='#fff9b4';g.fillRect(-w,0,2*w,.025);
     return g.canvas;
   }
-  return {init,skins,faces,shapes,split,paint};
+  return {init,skins,faces,shapes,trace,split,drawNick,paint};
 })();
