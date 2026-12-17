@@ -1,0 +1,209 @@
+// Run from the project root after node bundle.mjs, with Playwright and Chrome.
+const {chromium}=require('playwright');
+
+async function check(browser,file){
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error));
+  await page.goto('file://'+process.cwd()+'/'+file);
+  await page.waitForFunction(()=>ready);
+  await page.click('#audio');
+  await page.click('#modes button:last-child');
+  await page.click('#start');
+  // Exercise the real pointer handlers and pause/resume on a stationary target.
+  await page.evaluate(()=>{
+    nextWave=Infinity;
+    const f=trajectory(0,55,195,195,420,1,0,false,0);
+    Object.assign(f,{y:420,speed:.00001,angle:0,spin:0});
+    bodies=[f];
+  });
+  async function swipe(x){
+    await page.mouse.move(80,420);
+    await page.mouse.down();await page.mouse.move(x,420,{steps:4});await page.mouse.up();
+  }
+  await swipe(200);
+  await page.evaluate(()=>{
+    if(!bodies[0].nick||fruits||score||run.xp||chain)throw Error('Partial stroke');
+  });
+  await swipe(305);
+  await page.click('#hold');
+  const before=await page.evaluate(()=>run.time);
+  await page.click('#pauseKnives');
+  await page.evaluate(time=>{
+    if(run.time!==time||fruits!==1||score!==10||run.xp!==2||chainWindow!==1.6)throw Error('Cut / pause');
+    if(!document.querySelector('.picks button:nth-child(2)').disabled)throw Error('Free knife');
+    credit(1489);
+    if(wallet.coins!==29||wallet.rest!==49)throw Error('Coin conversion');
+    credit(1);act();knifeMenu();
+  },before);
+  await page.click('.picks button:nth-child(2)');
+  await page.click('.picks button:nth-child(2)');
+  await page.reload();
+  await page.waitForFunction(()=>ready);
+  await page.evaluate(()=>{
+    credit(100*50);boardMenu();
+    document.querySelectorAll('.picks button')[3].click();
+    document.querySelectorAll('.picks button')[3].click();
+    if(board!==3||wallet.coins!==0)throw Error('Board purchase');
+  });
+  await page.reload();await page.waitForFunction(()=>ready);
+  const result=await page.evaluate(()=>{
+    if(board!==3||!wallet.boards.includes(3))throw Error('Saved board');
+    const assert=(test,desc)=>{if(!test)throw Error(desc)};
+    assert(knife===1&&wallet.coins===0&&wallet.rest===0&&duration(5)===7,'Saved purchase');
+    credit(215*50);
+    knifeMenu();
+    const pick=i=>document.querySelectorAll('.picks button')[i].click();
+    pick(2);assert(basePoints(false)===12&&basePoints(true)===3,'Cleaver');
+    pick(3);assert(basePoints(true)===7&&wallet.coins===0,'Serrated');
+    pick(0);act();
+    // Deterministic timed pointer samples. The test runs within a single frame.
+    function line(x,y,endX,endY,steps=12,ms=75){
+      strokes.set(1,[{x,y,ms:0,t:clock}]);
+      for(let i=1;i<=steps;i++)move({pointerId:1,clientX:x+(endX-x)*i/steps,
+        clientY:y+(endY-y)*i/steps,timeStamp:ms*i/steps});
+      strokes.delete(1);
+    }
+    function target(kind,r=40,x=190){
+      const f=trajectory(kind,r,x,x,400,1,0,false,0);
+      f.y=400;f.spin=f.angle=0;bodies.push(f);return f;
+    }
+    mode=2;start();
+    const small=target(3,14);
+    line(170,400,210,400);
+    assert(!score&&small.nick,'Short stroke through berry');
+    line(40,400,340,400,80,1500);
+    assert(!score,'Slow drag');
+    line(190,400,320,400);
+    assert(!score,'Started inside');
+    bodies=[];const large=target(0,64);
+    line(40,458,340,458);
+    assert(!score&&large.nick,'Graze');
+    line(40,400,340,400,60);
+    assert(fruits===1&&bodies.length===2,'Many input samples');
+    for(const f of bodies)f.age=.2;
+    line(190,270,190,530,1);
+    assert(recuts===2,'Recut both halves');
+    bodies=[];target(2,35,100);target(1,35,230);
+    line(10,400,350,400,1);
+    assert(fruits===3,'Multi-cut');
+    mode=1;start();target(8);line(170,400,210,400);
+    assert(remain===60,'Bomb jitter');
+    line(40,400,340,400);
+    assert(remain===55,'Arcade bomb');
+    mode=0;start();target(8);line(40,400,340,400);
+    assert(lives===2,'Classic bomb');
+    mode=3;start();run.xp=run.stage.goal;
+    nextWave=Infinity;
+    for(let i=0;i<149;i++)update(.1);
+    assert(state==='play'&&run.remaining===1,'Early level');
+    const seen=[];
+    for(let i=1;i<=30;i++){
+      assert(run.index===i-1&&state==='play','Wave '+i);
+      if(i>1){
+        run.time=run.stage.seconds;update(.02);
+        assert(!boss&&state==='play','Time alone');
+        run.xp=run.stage.goal;
+      }
+      update(.11);
+      if(i%3===0){
+        assert(boss&&!run.done,'Missing boss');
+        assert(boss.intro>0&&bodies.length===1,'Boss entrance');
+        const timer=boss.attack;
+        for(let k=0;k<21;k++)update(.04);
+        assert(shake>0&&timer===boss.attack,'Impact / frozen attack');
+        gameArt();
+        for(let k=0;k<15;k++)update(.04);
+        assert(!boss.intro&&bodies.some(f=>f.free),'Boss toss');
+        const {id}=boss.bossType;
+        seen.push(id);
+        const hp=boss.hp;
+        if(i<=12){
+          const expected={king:[2,6,10],frost:[11,4,5],pirate:[1,3,5],ninja:[9,4,6]}[id];
+          const thrown=new Set(),livesBefore=lives;
+          for(let k=0;k<95&&thrown.size<3;k++){
+            update(.04);
+            for(const f of bodies)if(f.free)thrown.add(f);
+          }
+          assert(thrown.size===3&&expected.every(kind=>[...thrown].some(f=>f.kind===kind)),'Fruit set '+id);
+          assert(lives===livesBefore,'Free misses '+id);
+          const f=bodies.find(f=>f.free&&f.x<width/2);
+          f.x=48;f.y=260;
+          const previous=score;
+          line(48,170,48,350);
+          assert(score>previous&&!bodies.includes(f)&&boss.hp===hp&&$('hint').style.opacity==='1','Side cut '+id);
+          gameArt();
+        }
+        line(boss.x-85,boss.y,boss.x,boss.y);
+        assert(boss.hp===hp,'Partial boss cut');
+        if(id==='frost'){
+          line(boss.x,boss.y-100,boss.x,boss.y+100);
+          assert(boss.hp===hp,'Ice shield');
+        }
+        if(i===3){
+          boss.attack=.01;update(.02);assert(lives===2,'Boss timer');
+          run.shields=1;boss.attack=.01;update(.02);
+          assert(!run.shields&&lives===2,'Boss vs shield');
+        }
+        if(id==='pirate'){
+          const {x,y}=boss.bomb;
+          const a=Math.atan2(y-boss.y,x-boss.x);
+          const dx=Math.sin(a)*65,dy=-Math.cos(a)*65;
+          line(x-dx,y-dy,x+dx,y+dy);
+          assert(!boss.bomb,'Orbiting bomb');
+          lives=3;
+        }
+        for(let j=0;j<hp;j++){
+          const {x,y,vertical}=boss;
+          if(vertical)line(x,y-95,x,y+95);else line(x-95,y,x+95,y);
+          if(!boss)break;
+          assert(boss.hp===hp-j-1,'Hit '+id);
+          if(id==='ninja')assert(boss.smoke>0,'Ninja smoke');
+          for(let k=0;k<20;k++)update(.04);
+        }
+        assert(!boss&&run.done,'Boss survived '+id);
+      }
+      assert(state==='ending','Missing transition');
+      for(let k=0;k<16;k++)if(state==='ending')update(.04);
+      const cards=document.querySelectorAll('.choices button');
+      assert(state==='choice'&&cards.length===3,'Choice '+i);
+      cards[(i-1)%3].click();
+      assert(run.time===0&&run.xp===0,'Wave reset');
+    }
+    assert(run.taken.length===24&&run.index===30,'Exhausted upgrades');
+    const test=journey.create();
+    for(let i=0;i<1000;i++){
+      test.time=40;test.xp=118;test.defeated=true;
+      const cards=test.offer();
+      assert(cards.length===3&&test.advance(cards[i%3].id),'Long run '+i);
+    }
+    return {webgl:volume.ready,bosses:seen,level:run.index+1,simulation:test.index};
+  });
+  await page.evaluate(()=>{
+    mode=3;start();run.index=2;startBoss();pause();
+    $('pauseBoards').click();document.querySelector('.picks button').click();
+    if(board!==0||state!=='toolsPause')throw Error('Pause shop');
+  });
+  await page.waitForTimeout(300);
+  await page.evaluate(()=>{
+    if(boss.intro!==1.4||boss.attack!==8)throw Error('Paused boss');
+    act();act();
+    boss.intro=0;fight();lives=1;boss.attack=.01;update(.02);
+    if(state!=='ending'||lives!==0)throw Error('Boss loss');
+    for(let i=0;i<16;i++)if(state==='ending')update(.04);
+    if(state!=='results')throw Error('Game over');
+    home();mode=2;start();
+    if(boss||run||$('journey').classList.contains('danger'))throw Error('Boss reset');
+  });
+  if(errors.length)throw errors[0];
+  console.log(file,result);
+  await page.close();
+}
+
+(async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
+  try{
+    await check(browser,'SliceRush.html');
+    await check(browser,'index.html');
+  }finally{await browser.close()}
+})().catch(error=>{console.error(error);process.exitCode=1});
