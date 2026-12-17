@@ -1,17 +1,17 @@
 // A run owns its upgrades. Wave time counts only active play.
 const journey=(()=>{
   const stages=[
-    {goal:24,seconds:15,fruit:[0,1,2,3,6],bonus:[7],title:'Проведи быстрым свайпом от края до края фрукта'},
-    {goal:32,seconds:18,fruit:[4,5],bonus:[12],title:'Сливы, лимоны и ледяная груша',first:12},
-    {goal:42,seconds:21,fruit:[9,10],bonus:[14],title:'Питайя, персик и долгое комбо. Берегись бомб!',first:14},
-    {goal:52,seconds:24,fruit:[11],bonus:[15],title:'Кокос даёт защиту от одной ошибки',first:15},
-    {goal:64,seconds:27,fruit:[],bonus:[16],title:'Гранат даёт 6 опыта за разрез',first:16},
-    {goal:78,seconds:30,fruit:[],bonus:[17,13],title:'Лунная дыня даёт лёд и двойные очки',first:17}
+    {goal:14,seconds:15,fruit:[0,1,2,3,6],bonus:[7],title:'Проведи быстрым свайпом от края до края фрукта'},
+    {goal:20,seconds:18,fruit:[4,5],bonus:[12],title:'Сливы, лимоны и ледяная груша',first:12},
+    {goal:26,seconds:21,fruit:[9,10],bonus:[14],title:'Питайя, персик и долгое комбо. Берегись бомб!',first:14},
+    {goal:32,seconds:24,fruit:[11],bonus:[15],title:'Кокос даёт защиту от одной ошибки',first:15},
+    {goal:40,seconds:27,fruit:[],bonus:[16],title:'Гранат даёт 6 опыта за разрез',first:16},
+    {goal:48,seconds:30,fruit:[],bonus:[17,13],title:'Лунная дыня даёт лёд и двойные очки',first:17}
   ];
   function stageAt(index){
     if(index<stages.length)return stages[index];
     const step=Math.min(5,index-5);
-    const goal=78+8*step,seconds=30+2*step;
+    const goal=48+6*step,seconds=30+2*step;
     // Rotate the guaranteed opening bonus without growing the random pool.
     const first=[13,15,16,12,17,14,7][(index-6)%7];
     return {goal,seconds,first,title:'Волна '+(index+1)+' · '+seconds+' с · '+goal+' XP'};
@@ -29,13 +29,13 @@ const journey=(()=>{
     flight:{group:'aim',title:'Время полёта',note:'Больше времени поймать фрукты вместе.',kind:9,
       start:100,step:8,cap:132},
     combo:{group:'chain',title:'Окно комбо',note:'Больше времени между ударами.',kind:14,
-      start:1450,step:100,cap:1850,ms:true},
+      start:1750,step:100,cap:2150,ms:true},
     power:{group:'chain',title:'Сила комбо',note:'Больше очков за каждую ступень серии.',kind:7,
       start:100,step:10,cap:140},
     grace:{group:'guard',title:'Защита после промаха',note:'Второй пропуск подряд не заберёт жизнь.',kind:15,
       start:520,step:50,cap:720,ms:true},
     bomb:{group:'guard',title:'Шанс бомбы',note:'Меньше бомб в обычных бросках.',kind:8,
-      start:25,step:-2,cap:17,from:3}
+      start:20,step:-2,cap:12,from:3}
   };
   const ids=Object.keys(balance);
   const number=n=>String(n).replace('.',',');

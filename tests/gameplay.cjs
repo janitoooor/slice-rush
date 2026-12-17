@@ -30,7 +30,7 @@ async function check(browser,file){
   const before=await page.evaluate(()=>run.time);
   await page.click('#pauseKnives');
   await page.evaluate(time=>{
-    if(run.time!==time||fruits!==1||score!==10||run.xp!==2||chainWindow!==1.6)throw Error('Cut / pause');
+    if(run.time!==time||fruits!==1||score!==10||run.xp!==2||chainWindow!==1.9)throw Error('Cut / pause');
     if(!document.querySelector('.picks button:nth-child(2)').disabled)throw Error('Free knife');
     credit(1489);
     if(wallet.coins!==29||wallet.rest!==49)throw Error('Coin conversion');
@@ -67,6 +67,18 @@ async function check(browser,file){
     function target(kind,r=40,x=190){
       const f=trajectory(kind,r,x,x,400,1,0,false,0);
       f.y=400;f.spin=f.angle=0;bodies.push(f);return f;
+    }
+    for(mode=0;mode<4;mode++){
+      start();launch();
+      assert(bodies.length===1&&bodies[0].speed<.76,'Easy opening '+mode);
+      assert(fruitRadius(11)>=unit*.63,'Minimum berry size');
+      let last=pacing(0,mode);
+      for(let j=1;j<=180;j++){
+        if(run){run.index=Math.floor(j/15);run.time=j%15}
+        const next=pacing(j,mode);
+        assert(next.speed>=last.speed&&next.interval<=last.interval&&next.speed-last.speed<.012,'Smooth pacing '+mode);
+        last=next;
+      }
     }
     mode=2;start();
     const small=target(3,14);
@@ -173,7 +185,7 @@ async function check(browser,file){
     assert(run.taken.length===24&&run.index===30,'Exhausted upgrades');
     const test=journey.create();
     for(let i=0;i<1000;i++){
-      test.time=40;test.xp=118;test.defeated=true;
+      test.time=40;test.xp=78;test.defeated=true;
       const cards=test.offer();
       assert(cards.length===3&&test.advance(cards[i%3].id),'Long run '+i);
     }

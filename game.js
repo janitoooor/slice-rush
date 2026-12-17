@@ -285,7 +285,7 @@ function start(){
   $('journey').hidden=!run;
   $('journey').classList.remove('danger');
   score=earned=elapsed=boost=wave=chain=chainLeft=fruits=bestChain=recuts=0;
-  lives=3;remain=60;nextWave=.12;nextBonus=rand(2,3);bonusOrder=[];lastPattern='';lastSide=0;untilRest=4;
+  lives=3;remain=60;nextWave=.38;nextBonus=rand(3.2,4.2);bonusOrder=[];lastPattern='';lastSide=0;untilRest=4;
   $('score').textContent=0;$('score').classList.remove('long');
   $('hint').textContent=(matchMedia('(pointer:coarse)').matches?'Проведи пальцем':'Зажми кнопку мыши и проведи')+' быстро через весь фрукт';
   $('hint').style.opacity=1;
@@ -398,19 +398,16 @@ let lastPattern='';
 const pick=list=>list[Math.floor(Math.random()*list.length)];
 function fruitRadius(kind){
   const variance=kind===8?1:rand(.9,1.1);
-  const radius=Math.max(Math.min(14,unit*.40),unit*radii[kind]*variance);
+  const radius=Math.max(unit*.63,unit*radii[kind]*variance);
   return run&&regular.includes(kind)?radius*run.stats.size/100:radius;
 }
 function pacing(seconds,mode){
-  if(mode===3){
-    const ramp=Math.min(1.5,(run?.index||0)/5);
-    return {ramp,speed:.93+.21*ramp,interval:1.55-.35*ramp};
-  }
-  // Give the opening volleys room, then increase pressure gradually.
-  const progress=clamp((seconds-6)/[84,54,104][mode],0,1);
-  const ramp=progress*(.65+.35*progress);
-  const speed=.94+[.27,.33,.16][mode]*ramp;
-  const interval=[1.5,1.38,1.62][mode]-[.34,.36,.29][mode]*ramp;
+  // Ease in and out. Interpolate through each wave instead of jumping on upgrade.
+  const progress=mode===3?(run.index+Math.min(1,run.time/run.stage.seconds))/12:
+    (seconds-7)/[125,53,160][mode];
+  const t=clamp(progress,0,1),ramp=t*t*(3-2*t);
+  const speed=.7+[.36,.34,.19,.4][mode]*ramp;
+  const interval=[2.04,1.92,2.14,2][mode]-[.65,.62,.48,.74][mode]*ramp;
   return {ramp,speed,interval};
 }
 function launch(){
@@ -426,22 +423,23 @@ function launch(){
   const first=wave===0;
   const hasBonus=elapsed>=nextBonus;
   const activeBomb=bodies.find(f=>f.kind===8);
-  const bombChance=run?run.stats.bomb/100:.18+.13*ramp;
-  const hazard=mode!==2&&(run?run.index>=2&&wave>=1:wave>=3)&&!raining&&!hasBonus&&!activeBomb&&Math.random()<bombChance;
+  const bombChance=run?run.stats.bomb/100:.12+.12*ramp;
+  const hazard=mode!==2&&(run?run.index>=2&&wave>=1:elapsed>=10)&&!raining&&!hasBonus&&!activeBomb&&Math.random()<bombChance;
   const side=activeBomb?activeBomb.side:hazard?-direction:0;
   // Reserve a strip for the entire flight of a bomb, even across waves.
   const margin=side?unit*2.55:0;
   const left=side===-1?margin:0, right=width-(side===1?margin:0);
   const lead=side?-side:direction;
   const roll=Math.random();
-  const total=first?2:raining?(roll<.67?2:1):hasBonus?2:
-    roll<.33-.22*ramp?1:roll>.94-.22*ramp&&room>3?3:2;
+  const opening=elapsed<3.2;
+  const total=opening?1:first||hasBonus?2:raining?(roll<.67?2:1):
+    roll<.42-.26*ramp?1:ramp>.22&&roll>1-.19*ramp&&room>3?3:2;
   const count=total-Number(hasBonus);
   lastSide=lead;
   const kinds=[];
   const available=run?run.pool('fruit'):regular;
   for(let i=0;i<count;i++){
-    const choices=available.filter(k=>!kinds.includes(k)&&(!first||k!==11));
+    const choices=available.filter(k=>!kinds.includes(k)&&(!opening||[0,1,2,9,10].includes(k)));
     kinds.push(pick(choices));
   }
   if(hasBonus){
@@ -492,7 +490,9 @@ function launch(){
         top=rand(.26,.58);
         break;
     }
-    const position=t=>clamp(width*(bank===-1?t:1-t),left+r,right-r);
+    if(opening){focus=rand(.31,.44);drift=rand(.03,.11);top=rand(.33,.44);pace=1}
+    const margin=r+Math.min(unit*.32,Math.max(0,(right-left-2*r)/2));
+    const position=t=>clamp(width*(bank===-1?t:1-t),left+margin,right-margin);
     let best,leastBlocked=Infinity;
     for(let attempt=0;attempt<4;attempt++){
       const anchor=focus+(attempt?rand(-.095,.095):0);
@@ -516,7 +516,7 @@ function launch(){
     if(!bodies.some(f=>!f.depth&&crossesBomb(f,bomb)))bodies.push(bomb);
   }
   wave++;
-  let wait=raining?.8-.1*ramp:interval;
+  let wait=raining?1.12-.23*ramp:interval;
   if(!raining&&--untilRest<=0){
     wait+=rand(.28,.49);
     untilRest=pick([3,4,5]);
@@ -643,7 +643,7 @@ function strike(f,cut,angle,speed){
     sound.power(kind);label(width*.5,height*.66,msg,palette[kind][1],1.13,1.15);
   }
   if(small)recuts++;else fruits++;
-  chainWindow=((run?.stats.combo??1450)+(knives[knife].combo||0)+(extraTime>0?1050:ice>0?500:0))/1000;
+  chainWindow=((run?.stats.combo??1750)+(knives[knife].combo||0)+(extraTime>0?1050:ice>0?500:0))/1000;
   chain++;chainLeft=chainWindow;bestChain=Math.max(chain,bestChain);
   const multi=comboMultiplier();
   if(run)run.gain(kind,small);

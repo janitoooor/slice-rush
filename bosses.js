@@ -23,10 +23,10 @@ const bosses=(()=>{
     const inward=rand(.03,.07)*width;
     const x=f.side?width-edge:edge;
     const end=x+(f.side?-inward:inward);
-    const speed=rand(.95,1.08)*100/run.stats.flight;
+    const speed=rand(.80,.95)*100/run.stats.flight;
     bodies.push(trajectory(kind,r,x,end,rand(.26,.41)*height,speed,0,true,0));
     f.side=1-f.side;
-    f.nextToss=f.age+rand(.83,1.07);
+    f.nextToss=f.age+rand(1.05,1.26);
     sound.toss();
   }
   function hint(f){
