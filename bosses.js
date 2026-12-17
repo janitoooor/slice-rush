@@ -7,10 +7,49 @@ const bosses=(()=>{
     {id:'ninja',fruit:[9,4,6],kind:16,name:'Гранат-ниндзя',color:'#ff5499',hint:'После удара ищи его в дыму'}
   ];
   const forWave=wave=>roster[(wave/3-1)%roster.length];
-  function create(wave){
-    const type=forWave(wave),max=Math.min(10,3+wave/3);
+  const countFor=wave=>Math.ceil(wave/(3*roster.length));
+  // Count each type, ignoring order. At multiples of four an all-distinct
+  // team has only one possible composition, so allow one duplicate too.
+  function lineup(wave,history){
+    const first=forWave(wave),count=countFor(wave),lead=roster.indexOf(first);
+    if(count===1)return [first];
+    const base=Math.floor((count-1)/roster.length),options=[];
+    function add(counts){
+      if(!counts[lead])return;
+      const key=counts.join(',');
+      if(history.at(-1)!==key)options.push({counts,key});
+    }
+    const extra=count-base*roster.length;
+    for(let mask=1;mask<1<<roster.length;mask++){
+      const counts=roster.map((_,i)=>base+((mask>>i)&1));
+      if(counts.reduce((a,b)=>a+b,0)===count)add(counts);
+    }
+    if(extra===roster.length){
+      for(let i=0;i<roster.length;i++)for(let j=0;j<roster.length;j++){
+        if(i===j)continue;
+        const counts=roster.map(()=>base+1);
+        counts[i]--;counts[j]++;add(counts);
+      }
+    }
+    const fresh=options.filter(o=>!history.includes(o.key));
+    const {counts,key}=extra===roster.length&&wave%12===3?options[0]:pick(fresh.length?fresh:options);
+    history.push(key);
+    if(history.length>4)history.shift();
+    counts[lead]--;
+    const team=[first],used=new Set(team);
+    while(team.length<count){
+      const ids=counts.map((_,i)=>i).filter(i=>counts[i]);
+      const others=ids.filter(i=>!used.has(roster[i]));
+      const next=pick(others.length?others:ids);
+      team.push(roster[next]);used.add(roster[next]);counts[next]--;
+    }
+    return team;
+  }
+  const interval=size=>8+Math.min(10,(size-1)*2);
+  function create(wave,type=forWave(wave),slot=0,size=1){
+    const max=size===1?Math.min(10,3+wave/3):Math.max(3,Math.round(9/Math.sqrt(size)));
     const f=trajectory(type.kind,unit*1.68,width/2,width/2,height*.5,1,0,false,0);
-    Object.assign(f,{bossType:type,intro:1.4,age:0,angle:0,spin:0,hp:max,max,attack:8,hurt:0,smoke:0,vertical:false,bag:[],side:0,nextToss:0});
+    Object.assign(f,{bossType:type,slot,teamSize:size,intro:1.4,age:0,angle:0,spin:0,hp:max,max,attack:interval(size),hurt:0,smoke:0,vertical:false,bag:[],side:0,nextToss:0});
     move(f,0);
     return f;
   }
@@ -23,20 +62,21 @@ const bosses=(()=>{
     const inward=rand(.03,.07)*width;
     const x=f.side?width-edge:edge;
     const end=x+(f.side?-inward:inward);
-    const speed=rand(.80,.95)*100/run.stats.flight;
+    const speed=rand(.80,.95)*100/(run?.stats.flight??100);
     bodies.push(trajectory(kind,r,x,end,rand(.26,.41)*height,speed,0,true,0));
     f.side=1-f.side;
     f.nextToss=f.age+rand(1.05,1.26);
     sound.toss();
   }
   function hint(f){
+    if(mode===2&&f.bossType.id==='pirate')return 'Срежь звезду для двойных очков';
     return f.bossType.hint||(f.vertical?'Режь вертикально':'Режь горизонтально');
   }
   function move(f,dt){
     f.age+=dt;
     f.hurt=Math.max(0,f.hurt-dt);
     f.smoke=Math.max(0,f.smoke-dt);
-    const t=f.age,id=f.bossType.id;
+    const t=f.age+f.slot*.38,id=f.bossType.id;
     let x=.5,y=.52+Math.sin(t*2.7)*.055;
     if(id==='king'){
       x+=.24*Math.tanh(5*Math.sin(t*2));
@@ -45,14 +85,25 @@ const bosses=(()=>{
       const step=f.max-f.hp;
       x+=[0,-.24,.23,-.15,.22][step%5];
       y+=[0,.09,-.07,-.09,.08][step%5];
-    }else if(id==='pirate'){
+    }else if(id==='frost')x+=.15*Math.sin(t*1.6);
+    if(f.teamSize>1){
+      // Stable slots: defeating a neighbour never teleports another boss.
+      const cols=clamp(Math.round(Math.sqrt(f.teamSize*width/height*1.5)),1,f.teamSize);
+      const rows=Math.ceil(f.teamSize/cols),row=Math.floor(f.slot/cols);
+      const last=Math.min(cols,f.teamSize-row*cols);
+      const w=width*.92/cols,h=height*.55/rows;
+      f.r=Math.min(unit*1.52,w*.256,h*.25);
+      f.x=width/2+(f.slot%cols-(last-1)/2+(x-.5)*.68)*w;
+      f.y=height*.51+(row-(rows-1)/2+(y-.5)*.64)*h;
+    }else{
+      f.x=x*width;f.y=y*height;
+    }
+    if(f.bomb){
       const a=t*2.1,d=f.r*1.65;
-      if(f.bomb){
-        f.bomb.x=x*width+Math.cos(a)*d;
-        f.bomb.y=y*height+Math.sin(a)*d;
-      }
-    }else x+=.15*Math.sin(t*1.6);
-    f.x=x*width;f.y=y*height;
+      f.bomb.r=f.r*.405;
+      f.bomb.x=f.x+Math.cos(a)*d;
+      f.bomb.y=f.y+Math.sin(a)*d;
+    }
   }
   function hit(f,angle){
     if(f.hurt||f.smoke)return false;
@@ -210,6 +261,10 @@ const bosses=(()=>{
   function front(g,f){
     const {x,y,r,bossType}=f;
     g.save();g.translate(x,y);g.scale(r/100,r/100);
+    if(f.teamSize>1&&!f.intro){
+      g.fillStyle='#280d38';g.fillRect(-78,111,156,15);
+      g.fillStyle=bossType.color;g.fillRect(-75,114,150*f.hp/f.max,9);
+    }
     if(bossType.id==='frost'){
       g.rotate(f.vertical?Math.PI/2:0);
       g.beginPath();g.arc(0,0,109,0,tau);
@@ -222,5 +277,5 @@ const bosses=(()=>{
     }
     g.restore();
   }
-  return {init,roster,create,forWave,toss,hint,move,hit,pose,aura,fallback,front};
+  return {init,roster,create,forWave,lineup,countFor,interval,toss,hint,move,hit,pose,aura,fallback,front};
 })();

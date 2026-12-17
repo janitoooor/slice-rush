@@ -245,7 +245,9 @@ const slices = (() => {
     // slightly between samples, so allow a small tolerance on its entry.
     if(start<-.08||end>len+.001||(!f.depth&&end-start<1.2))return;
     const parts=halves.map(poly=>({poly,...measure(poly)}));
-    if(parts.some(p=>p.area<Math.max(.058,64/(f.r*f.r)))) return;
+    // Even very large boss groups must remain defeatable on a small screen.
+    const minArea=f.bossType?.058:Math.max(.058,64/(f.r*f.r));
+    if(parts.some(p=>p.area<minArea))return;
     const mid=(end+start)/2;
     return {parts,x:a.x+u*mid,y:a.y+v*mid,w:(end-start)/2,angle:Math.atan2(v,u)};
   }

@@ -160,7 +160,18 @@ async function check(browser,file){
     for(let i=0;i<149;i++)update(.1);
     assert(state==='play'&&run.remaining===1,'Early level');
     const seen=[];
-    for(let i=1;i<=36;i++){
+    function clearBosses(){
+      for(let j=0;boss&&j<100;j++){
+        const f=boss,{x,y,vertical,hp}=f,d=Math.max(36,f.r*1.35);
+        if(vertical)line(x,y-d,x,y+d);else line(x-d,y,x+d,y);
+        assert(f.hp===hp-1,'Hit '+f.bossType.id+' wave '+waveNumber());
+        if(!boss)break;
+        if(f.hp&&f.bossType.id==='ninja')assert(f.smoke>0,'Ninja smoke');
+        for(let k=0;k<(f.smoke?20:8);k++)update(.04);
+      }
+      assert(!team.length&&!boss&&!bodies.some(f=>f.orbit),'Group cleanup');
+    }
+    for(let i=1;i<=60;i++){
       assert(run.index===i-1&&state==='play','Wave '+i);
       if(i>1){
         run.time=run.stage.seconds;update(.02);
@@ -170,7 +181,9 @@ async function check(browser,file){
       update(.11);
       if(i%3===0){
         assert(boss&&!run.done,'Missing boss');
-        assert(boss.intro>0&&bodies.length===1,'Boss entrance');
+        assert(boss.intro>0&&bodies.length===Math.ceil(i/12),'Boss entrance');
+        assert(boss.bossType===bosses.forWave(i),'Leader '+i);
+        if(i>12)run.shields=20;
         const timer=boss.attack;
         for(let k=0;k<21;k++)update(.04);
         assert(shake>0&&timer===boss.attack,'Impact / frozen attack');
@@ -215,14 +228,13 @@ async function check(browser,file){
           assert(!boss.bomb,'Orbiting bomb');
           lives=3;
         }
-        for(let j=0;j<hp;j++){
-          const {x,y,vertical}=boss;
-          if(vertical)line(x,y-95,x,y+95);else line(x-95,y,x+95,y);
-          if(!boss)break;
-          assert(boss.hp===hp-j-1,'Hit '+id);
-          if(id==='ninja')assert(boss.smoke>0,'Ninja smoke');
-          for(let k=0;k<20;k++)update(.04);
+        if(i===15){
+          run.shields=0;lives=3;
+          boss.attack=.01;update(.02);
+          assert(lives===2&&team.every(f=>f.attack===boss.attack),'One attack per group');
+          run.shields=20;
         }
+        clearBosses();
         assert(!boss&&run.done,'Boss survived '+id);
       }
       assert(state==='ending','Missing transition');
@@ -232,14 +244,44 @@ async function check(browser,file){
       cards[(i-1)%3].click();
       assert(run.time===0&&run.xp===0,'Wave reset');
     }
-    assert(run.taken.length===28&&run.index===36,'Exhausted upgrades');
+    assert(run.taken.length===28&&run.index===60,'Exhausted upgrades');
     const test=journey.create();
     for(let i=0;i<1000;i++){
       test.time=40;test.xp=78;test.defeated=true;
       const cards=test.offer();
       assert(cards.length===3&&test.advance(cards[i%3].id),'Long run '+i);
     }
-    return {webgl:volume.ready,bosses:seen,level:run.index+1,simulation:test.index};
+    const level=run.index+1,history=[];
+    let previous='';
+    for(let i=3;i<=300;i+=3){
+      const ids=bosses.lineup(i,history).map(f=>f.id);
+      assert(ids.length===Math.ceil(i/12)&&ids[0]===bosses.forWave(i).id,'Boss order '+i);
+      assert(ids.length>3||new Set(ids).size===ids.length,'Duplicate teammate '+i);
+      const key=ids.sort().join();
+      assert(key!==previous,'Repeated team '+i);
+      previous=key;
+    }
+    const best=read('wave');
+    mode=2;start();
+    for(let i=1;i<=51;i++){
+      assert(zen.number===i&&!run&&state==='play'&&!$('journey').hidden,'Zen wave '+i);
+      zen.time=zenSeconds-.01;
+      const fruit=target(0);
+      update(.02);
+      assert(bodies.includes(fruit),'Uninterrupted Zen transition');
+      if(i%3===0){
+        assert(boss.intro&&team.length===Math.ceil(i/12)&&boss.bossType===bosses.forWave(i),'Zen group '+i);
+        line(60,400,320,400);
+        assert(!bodies.includes(fruit),'Zen input during entrance');
+        for(let k=0;k<36;k++)update(.04);
+        assert(!bodies.some(f=>f.kind===8)&&team.every(f=>f.bossType.id!=='pirate'||f.bomb.kind===7),'No Zen bombs');
+        if(i===3)for(let k=0;k<230;k++)update(.04);
+        gameArt();clearBosses();
+      }
+      assert(state==='play'&&lives===3&&zen.number===i+1,'Seamless Zen '+i);
+    }
+    assert(read('wave')===best&&Number(read('zenWave'))===52,'Separate records');
+    return {webgl:volume.ready,bosses:seen,level,zen:zen.number,simulation:test.index};
   });
   await page.evaluate(()=>{
     mode=3;start();run.index=2;startBoss();pause();

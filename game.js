@@ -20,8 +20,8 @@ const palette=[
 const modes=[
   {name:'Классика',brief:'3 жизни',icon:'heart',rules:'Три жизни. Пропущенный фрукт или разрезанная бомба отнимают жизнь.'},
   {name:'Аркада',brief:'60 секунд',icon:'clock',rules:'Набери максимум за 60 секунд. Бомба отнимает 5 секунд. Пропуски не штрафуются.'},
-  {name:'Дзен',brief:'Без бомб и спешки',icon:'zen',rules:'Без бомб, жизней и таймера. Заверши раунд в меню паузы.'},
-  {name:'Забег',brief:'Волны и боссы',icon:'run',rules:'Волны бесконечны. Продержись до конца отсчёта и набери опыт. Фрукт даёт 2 XP, кусочек — 1 XP. Пропуск или удар по бомбе стоит жизни. Каждую третью волну завершает босс.'}
+  {name:'Дзен',brief:'Волны без потерь',icon:'zen',rules:'Волны сменяются без пауз. Каждую третью завершают боссы. Нет бомб и потери жизней. Заверши игру на паузе.'},
+  {name:'Выживание',brief:'Жизни и прокачка',icon:'run',rules:'Волны бесконечны. Продержись до конца отсчёта и набери опыт. Фрукт даёт 2 XP, кусочек — 1 XP. Пропуск или удар по бомбе стоит жизни. Боссы каждые три волны.'}
 ];
 const icon=id=>'<svg><use href="#'+id+'"/></svg>';
 function read(key){try{return localStorage.getItem('sliceRush.'+key)}catch{return null}}
@@ -128,7 +128,17 @@ function shop(isBoard){
   };
   sync();
 }
-let run=null,boss=null;
+let run=null,zen=null,boss=null,team=[],teamHistory=[],teamMax=0,tossIndex=0;
+const zenSeconds=18;
+const waveNumber=()=>run?run.index+1:zen?.number;
+const waveKey=()=>mode===2?'zenWave':'wave';
+function nextZenWave(){
+  if(zen.cleared)nextWave=elapsed+.35;
+  zen.number++;zen.time=0;zen.cleared=false;
+  save(waveKey(),Math.max(Number(read(waveKey()))||1,zen.number));
+  label(width/2,height*.32,'ВОЛНА '+zen.number,'#c7ff60',1.22,1.15);
+  stageHud();
+}
 function comboMultiplier(){
   const tier=Math.min(4,Math.floor(chain/3));
   return (100+tier*(run?.stats.power??100))/100;
@@ -138,23 +148,38 @@ function stageHint(){
   $('hint').style.opacity=1;
 }
 function stageHud(){
-  const health='×'+lives+(run.shields?'◆'+run.shields:'');
-  if($('status').textContent!==health){
-    $('status').innerHTML=icon('heart')+'×'+lives+
-      (run.shields?'<span class="shield">◆'+run.shields+'</span>':'');
+  if(run){
+    const health='×'+lives+(run.shields?'◆'+run.shields:'');
+    if($('status').textContent!==health){
+      $('status').innerHTML=icon('heart')+'×'+lives+
+        (run.shields?'<span class="shield">◆'+run.shields+'</span>':'');
+    }
   }
-  const timer=run.remaining?run.remaining+' с':'Время ✓';
-  const caption=boss?.intro?'Босс · Волна '+(run.index+1):boss?boss.bossType.name+' · '+boss.hp+'/'+boss.max+' · Удар через '+Math.ceil(boss.attack)+' с':
-    'Волна '+(run.index+1)+' · '+timer+' · '+run.xp+'/'+run.stage.goal+' XP';
+  let caption,progress;
+  if(boss){
+    const hp=team.reduce((total,f)=>total+f.hp,0);
+    const name=boss.teamSize===1?boss.bossType.name:team.length===1?'Последний босс':'Боссы ×'+team.length;
+    const warning=run?' · Удар через '+Math.ceil(boss.attack)+' с':'';
+    caption=boss.intro?'Волна '+waveNumber()+' · '+name:name+' · '+hp+'/'+teamMax+warning;
+    progress=hp/teamMax;
+  }else if(zen){
+    caption='Волна '+zen.number+(zen.number%3===0?' · До боссов ':' · ')+Math.ceil(zenSeconds-zen.time)+' с';
+    progress=zen.time/zenSeconds;
+  }else{
+    const timer=run.remaining?run.remaining+' с':'Время ✓';
+    caption='Волна '+waveNumber()+' · '+timer+' · '+run.xp+'/'+run.stage.goal+' XP';
+    progress=run.xp/run.stage.goal;
+  }
+  $('journey').style.setProperty('--xp',100*progress+'%');
   if($('journey').firstElementChild.textContent===caption)return;
   $('journey').firstElementChild.textContent=caption;
   $('journey').classList.toggle('danger',!!boss);
-  $('journey').style.setProperty('--xp',100*(boss?boss.hp/boss.max:run.xp/run.stage.goal)+'%');
 }
 function upgrade(){
   const cards=run.offer(),next=run.next;
   const upcoming=(run.index+2)%3===0?bosses.forWave(run.index+2):null;
-  const preview=upcoming?'Босс · '+upcoming.name:next.title;
+  const size=bosses.countFor(run.index+2);
+  const preview=upcoming?(size>1?'Боссы ×'+size+' · ':'Босс · ')+upcoming.name:next.title;
   dialog('choice','Волна '+(run.index+1)+' пройдена',
     '<p>Выбери улучшение</p><div class="choices"></div>'+
     '<div class="unlock"><canvas width="96" height="96"></canvas><span>Дальше · '+preview+'</span></div>','');
@@ -209,11 +234,11 @@ modes.forEach(({name,icon:id,brief},i)=>{
 function modeUI(step=0){
   mode=(mode+step+modes.length)%modes.length;
   Array.from($('modes').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
-  const bestWave=Number(read('wave'))||1;
-  $('record').querySelector('div').firstChild.textContent=mode===3?'Волна '+bestWave:'Рекорд';
+  const bestWave=Number(read(waveKey()))||1;
+  $('record').querySelector('div').firstChild.textContent=mode>=2?'Волна '+bestWave:'Рекорд';
   $('start').ariaLabel='Играть · '+modes[mode].name;
   $('record').querySelector('b').textContent=record();
-  $('record').ariaLabel='Рекорд '+record()+(mode===3?', лучшая волна '+bestWave:'');
+  $('record').ariaLabel='Рекорд '+record()+(mode>=2?', лучшая волна '+bestWave:'');
 }
 function audioUI(){
   sound.toggle(audible);
@@ -251,8 +276,8 @@ function dialog(s,title,html,action,back){
 const howTo='Быстро проведи через весь фрукт пальцем или с зажатой кнопкой мыши. Два глубоких или три мелких надреза тоже разорвут фрукт.';
 function help(){
   if(mode===3){
-    dialog('help','Забег','<p>'+howTo+'</p><p>'+modes[mode].rules+'</p>'+
-      '<p><b>Бей босса насквозь.</b> Он атакует каждые 8 с. В бою с ним пропускать фрукты безопасно.</p>'+
+    dialog('help',modes[mode].name,'<p>'+howTo+'</p><p>'+modes[mode].rules+'</p>'+
+      '<p><b>Бей босса насквозь.</b> У группы общий удар. В бою можно пропускать фрукты. После каждого круга из четырёх боссов добавляется ещё один.</p>'+
       '<p>Кокос даёт щит, гранат — 6 XP, лунная дыня — лёд и двойные очки.</p>','Понятно');
     return;
   }
@@ -273,7 +298,7 @@ function help(){
 }
 function resetFX(){
   $('board').style.transform='';
-  boss=null;bodies=[];drops=[];texts=[];flashes=[];juice.clear();
+  zen=boss=null;team=[];teamHistory=[];bodies=[];drops=[];texts=[];flashes=[];juice.clear();
   explosive=wide=infinite=ice=rush=extraTime=boost=0;lastTimers='';$('boost').hidden=true;
   freeze=redFlash=shake=finishIn=missGrace=0;
   nextImpact=0;nextFade=.5;
@@ -285,7 +310,8 @@ function start(){
   if(!ready) return;
   resetFX();
   run=mode===3?journey.create():null;
-  $('journey').hidden=!run;
+  zen=mode===2?{number:1,time:0,cleared:false}:null;
+  $('journey').hidden=!run&&!zen;
   $('journey').classList.remove('danger');
   score=earned=elapsed=boost=wave=chain=chainLeft=fruits=bestChain=recuts=0;
   lives=3;remain=60;nextWave=.38;nextBonus=rand(3.2,4.2);bonusOrder=[];lastPattern='';lastSide=0;untilRest=4;
@@ -316,7 +342,7 @@ function results(){
   const best=record(),won=score>best;
   if(won)save('best'+mode,score);
   dialog('results',won?'Новый рекорд!':'Итоги',
-    '<strong>'+score+'</strong>'+(run?'<p>Волна '+(run.index+1)+' · Лучшая волна '+Math.max(run.index+1,Number(read('wave'))||1)+'</p>':'')+'<p>'+modes[mode].name+' · Рекорд '+Math.max(score,best)+'</p>'+
+    '<strong>'+score+'</strong>'+(run||zen?'<p>Волна '+waveNumber()+' · Лучшая волна '+Math.max(waveNumber(),Number(read(waveKey()))||1)+'</p>':'')+'<p>'+modes[mode].name+' · Рекорд '+Math.max(score,best)+'</p>'+
     '<p>Заработано '+money('+'+earned)+' · Всего '+money(wallet.coins)+'</p><p>Фруктов '+fruits+'<br>Повторных разрезов '+recuts+'</p><p>Лучшая серия <b>'+bestChain+'</b></p>','Ещё раз','В меню');
   if(won)sound.star();else sound.over();
 }
@@ -570,7 +596,7 @@ function updateHud(){
     $('score').textContent=score;
     $('score').classList.toggle('long',score>=10000);
   }
-  if(run)stageHud();
+  if(run||zen)stageHud();
   if(mode===0)Array.from($('status').children).forEach((el,i)=>el.classList.toggle('lost',i>=lives));
   if(mode===1){
     const t=Math.max(0,Math.ceil(remain));
@@ -725,27 +751,43 @@ function carvePieces(f,cut,angle){
 }
 
 function startBoss(){
-  boss=bosses.create(run.index+1);
-  bodies=[boss];texts=[];drops=[];flashes=[];strokes.clear();trails=[];echoes=[];
+  const number=waveNumber(),types=bosses.lineup(number,teamHistory);
+  team=types.map((type,i)=>bosses.create(number,type,i,types.length));
+  boss=team[0];tossIndex=0;
+  teamMax=team.reduce((total,f)=>total+f.max,0);
+  if(run){
+    bodies=[];texts=[];drops=[];flashes=[];strokes.clear();trails=[];echoes=[];
+  }
+  bodies.push(...team);
   $('hint').style.opacity=0;
   sound.enterBoss();updateHud();
 }
-function fight(){
-  strokes.clear();trails=[];echoes=[];
-  if(boss.bossType.id==='pirate'){
-    const bomb=trajectory(8,unit*.68,0,0,height*.5,1,0,false,0);
-    bomb.orbit=true;boss.bomb=bomb;bodies.push(bomb);
-    bosses.move(boss,0);
-  }
-  bosses.toss(boss);
-  $('hint').textContent=bosses.hint(boss);
+function bossHint(){
+  const frost=team.find(f=>f.bossType.id==='frost');
+  $('hint').textContent=team.length===1?bosses.hint(boss):
+    frost?'Ледяная груша · режь по стрелкам':'Одним взмахом можно задеть нескольких';
   $('hint').style.opacity=1;
-  updateHud();
+}
+function tossSideFruit(){
+  const f=team[tossIndex%team.length];
+  f.side=tossIndex++%2;
+  bosses.toss(f);
+  boss.nextToss=f.nextToss;
+}
+function fight(){
+  if(run){strokes.clear();trails=[];echoes=[]}
+  for(const f of team){
+    if(f.bossType.id!=='pirate')continue;
+    const orb=trajectory(zen?7:8,f.r*.405,0,0,height*.5,1,0,false,0);
+    orb.orbit=f;f.bomb=orb;bodies.push(orb);
+    bosses.move(f,0);
+  }
+  tossSideFruit();bossHint();updateHud();
 }
 function updateBoss(dt){
   if(boss.intro){
     const before=boss.intro;
-    boss.intro=Math.max(0,before-dt);
+    for(const f of team)f.intro=Math.max(0,before-dt);
     if(before>.59&&boss.intro<=.59){
       if(!reduced)shake=clamp(unit*.34,10,20);
       sound.impact();
@@ -753,28 +795,37 @@ function updateBoss(dt){
     if(!boss.intro){$('board').style.transform='';fight()}
     return;
   }
-  bosses.move(boss,dt);
-  if(boss.age>=boss.nextToss&&bodies.filter(f=>!f.depth&&f.free).length<3)bosses.toss(boss);
+  for(const f of team)bosses.move(f,dt);
+  if(boss.age>=boss.nextToss&&bodies.filter(f=>!f.depth&&f.free).length<3)tossSideFruit();
+  if(zen)return;
+  // One shared attack, regardless of team size.
   const before=Math.ceil(boss.attack);
   boss.attack-=dt;
   if(boss.attack<=0){
-    boss.attack+=8;
+    boss.attack+=bosses.interval(boss.teamSize);
     penalty(boss.x,boss.y,false);
   }
+  for(const f of team)f.attack=boss.attack;
   if(Math.ceil(boss.attack)!==before)stageHud();
 }
 function damageBoss(f,angle){
   f.nick=null;
   if(!bosses.hit(f,angle))return false;
   if(!f.hp){
-    run.defeated=true;boss=null;
+    const next=boss.nextToss;
+    team=team.filter(member=>member!==f);
+    boss=team[0]||null;
+    if(boss){
+      boss.nextToss=next;
+      bossHint();
+    }else if(run)run.defeated=true;
+    else zen.cleared=true;
     return true;
   }
   burst(f.x,f.y,f.kind,24,angle,1);shake=4;
   sound.cut(f.kind,1,false,knife);
   label(f.x,f.y-f.r,'−1',f.bossType.color,1.3);
-  $('hint').textContent=bosses.hint(f);
-  stageHud();
+  bossHint();stageHud();
   return false;
 }
 const bladeScale=()=>(run?.stats.blade??100)/100+(wide>0?1:0);
@@ -797,7 +848,7 @@ function swipe(a,b,speed,motion){
   const dx=b.x-a.x,dy=b.y-a.y;
   const hits=[];
   for(const f of bodies){
-    if(f.delay>0||f.smoke||f.hurt||(f.depth&&(f.age<.1||f.depth>=volume.maxCuts||f.area*f.r*f.r<225)))continue;
+    if(f.delay>0||f.intro||f.smoke||f.hurt||(f.depth&&(f.age<.1||f.depth>=volume.maxCuts||f.area*f.r*f.r<225)))continue;
     const t=clamp(((f.x-a.x)*dx+(f.y-a.y)*dy)/(dx*dx+dy*dy),0,1);
     const distance=Math.hypot(a.x+dx*t-f.x,a.y+dy*t-f.y);
     const prev=motion.passes.get(f);
@@ -848,7 +899,7 @@ function swipe(a,b,speed,motion){
     const angle=cut?cut.angle+f.angle:Math.atan2(dy,dx);
     if(f.bossType&&!damageBoss(f,angle))continue;
     bodies.splice(index,1);
-    if(f.orbit)boss.bomb=null;
+    if(f.orbit)f.orbit.bomb=null;
     if(f.bossType&&f.bomb)bodies=bodies.filter(other=>other!==f.bomb);
     strike(f,cut,angle,speed);
   }
@@ -856,6 +907,7 @@ function swipe(a,b,speed,motion){
   finishCuts();
 }
 function finishCuts(){
+  if(zen?.cleared)nextZenWave();
   if(run?.done&&state==='play')end();
   if(flashes.length>limits.flashes)flashes.splice(0,flashes.length-limits.flashes);
   // Prioritize intact targets and recently cut pieces during a large combo.
@@ -906,7 +958,7 @@ function move(e){
     if(moved>=min*.4)m.anchor=b;
     trail.push(b);
   }
-  if(state==='play'&&!boss?.intro){
+  if(state==='play'&&(!boss?.intro||zen)){
     if(infinite>0&&m.active){
       const first=m.recording?trail.length-1:1;
       for(let i=first;i<trail.length;i++){
@@ -1068,7 +1120,7 @@ function update(dt){
   const step=dt*(freeze>0?.1:ice>0?.51:1);
   freeze=Math.max(0,freeze-dt);
   if(state==='play'){
-    if(boss?.intro){
+    if(run&&boss?.intro){
       updateBoss(dt);
       return;
     }
@@ -1077,7 +1129,12 @@ function update(dt){
     if(elapsed>=nextFade){juice.fade();nextFade=elapsed+.5}
     if(chainLeft<=0)chain=0;
     if(boss)updateBoss(dt);
-    else if(run){
+    else if(zen){
+      zen.time+=dt;
+      if(zen.time>=zenSeconds){
+        if(zen.number%3===0)startBoss();else nextZenWave();
+      }else if(Math.floor((elapsed-dt)*10)!==Math.floor(elapsed*10))stageHud();
+    }else if(run){
       const before=run.remaining;
       run.time+=dt;
       if(before!==run.remaining)stageHud();
@@ -1242,17 +1299,23 @@ function gameArt(){
   // Keep the boss, its directional shield and its bomb above both renderers.
   const targets=boss?bodies.filter(f=>!f.bossType&&!f.orbit):bodies;
   for(const f of targets)if(!(f.delay>0))drawFruit(f);
-  const pose=boss&&bosses.pose(boss);
-  if(pose)bosses.aura(g,pose);
-  const visible=pose&&!pose.smoke;
-  volume.draw(g,visible?[...targets,pose]:targets,width,height,dpr);
+  const visible=[];
+  for(const f of team){
+    const pose=bosses.pose(f);
+    bosses.aura(g,pose);
+    if(!pose.smoke)visible.push(pose);
+  }
+  volume.draw(g,visible.length?[...targets,...visible]:targets,width,height,dpr);
   for(const f of targets)if(f.nick)slices.drawNick(g,f);
-  if(visible){
+  for(const pose of visible){
     if(!volume.ready)bosses.fallback(g,pose);
     bosses.front(g,pose);
-    if(boss.nick&&!boss.smoke)slices.drawNick(g,boss);
-    if(boss.bomb)drawFruit(boss.bomb);
-    if(boss.intro)lettering(boss.bossType.name.toUpperCase(),width/2,height*.79,Math.min(unit*.94,width*.074),boss.bossType.color,-.045);
+    if(pose.nick)slices.drawNick(g,pose);
+    if(pose.bomb)drawFruit(pose.bomb);
+  }
+  if(boss?.intro){
+    const title=team.length===1?boss.bossType.name.toUpperCase():'БОССЫ ×'+team.length;
+    lettering(title,width/2,height*.79,Math.min(unit*.94,width*.074),boss.bossType.color,-.045);
   }
   for(const d of drops){
     const r=d.size*Math.min(1,d.life*4);

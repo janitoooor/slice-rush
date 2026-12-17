@@ -36,6 +36,7 @@ nav button{width:var(--round);height:var(--round);font-size:calc(var(--round)*.5
 #modes{font-size:calc(var(--size)*2.65);display:grid;grid-template-columns:repeat(2,1fr);gap:.57em;width:23.5em}
 #modes button{height:3.64em;position:relative;justify-content:flex-start;gap:.45em;padding:0 .72em;border-radius:.9em;text-shadow:0 .11em #190c45;text-align:left;line-height:1.05;background:linear-gradient(165deg,#544592,#20134df7 80%)}
 #modes svg{font-size:1.72em}
+#modes button:last-child span{font-size:.89em}
 #modes small{display:block;color:#dfdbff;text-transform:none;font-size:.67em;margin-top:.25em}
 #modes button[aria-pressed=true]{border-color:#fff597;background:linear-gradient(150deg,#673d94,#421953 80%);box-shadow:0 0 0 .11em #ffb31e,0 .21em #aa4606,0 .31em #27103b,inset 0 .12em #fff3,0 0 1em #ffbd3188;color:#ffe358}
 #modes button[aria-pressed=true] small{color:white}
@@ -51,6 +52,8 @@ nav button{width:var(--round);height:var(--round);font-size:calc(var(--round)*.5
 #boost{top:calc(var(--pad) + var(--round) + env(safe-area-inset-top) + 10px);font-size:clamp(12px,2.4vmin,27px);width:98%;white-space:normal}
 #boost span{display:inline-block;margin:.15em;padding:.2em .56em;border-radius:20px;background:#1a0927df;border:1px solid currentColor}
 #heading.rules{font-size:1.55em}
+#overlay[data-state=help] .panel{--u:min(.91vh,1.66vw);width:min(94vw,59vh);padding:calc(3 * var(--u))}
+#overlay[data-state=help] .primary{--u:min(.94vh,1.68vw);margin-top:calc(3 * var(--u))}
 #overlay[data-state=help] #details{margin-top:.65em}
 #overlay[data-state=help] #details p{margin:.5em 0}
 .bonuses{display:grid;grid-template-columns:repeat(2,1fr);gap:.5em;margin-top:.7em}
