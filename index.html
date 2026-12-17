@@ -29,7 +29,6 @@
     <symbol id="expand" viewBox="0 0 32 32"><path d="M5 12V5H12M20 5H27V12M27 20V27H20M12 27H5V20" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="shrink" viewBox="0 0 32 32"><path d="M4 12H12V4M20 4V12H28M28 20H20V28M12 28V20H4" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="pause" viewBox="0 0 32 32"><rect x="6" y="5" width="7" height="22" rx="2"/><rect x="19" y="5" width="7" height="22" rx="2"/></symbol>
-    <symbol id="arrow" viewBox="0 0 32 32"><path d="M12 6L23 16L12 26" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
   </defs>
 </svg>
 <main id="stage">
@@ -38,12 +37,8 @@
   <canvas id="scene" aria-label="Поле для разрезания фруктов"></canvas>
   <div id="menu">
     <img id="logo" src="assets/logo.png" alt="Slice Rush" draggable="false">
+    <div id="modes" role="group" aria-label="Выбери режим"></div>
     <button class="primary" id="start"><svg><use href="#play"/></svg>Играть</button>
-    <div id="modes" class="glass">
-      <button id="prev" aria-label="Предыдущий режим"><svg><use href="#arrow"/></svg></button>
-      <button id="mode" aria-label="Правила режима"><svg><use href="#zen"/></svg><span>Дзен</span></button>
-      <button id="next" aria-label="Следующий режим"><svg><use href="#arrow"/></svg></button>
-    </div>
     <button id="knives" class="glass">Ножи</button>
   </div>
   <div id="hud" hidden>

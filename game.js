@@ -17,10 +17,10 @@ const palette=[
   ['#fff0c3','#fff'],['#dc0053','#ffa5a1'],['#26efdb','#d7ffff']
 ];
 const modes=[
-  {name:'Классика',icon:'heart',rules:'Три жизни. Пропущенный фрукт или разрезанная бомба отнимают жизнь.'},
-  {name:'Аркада',icon:'clock',rules:'Набери максимум за 60 секунд. Бомба отнимает 5 секунд. Пропуски не штрафуются.'},
-  {name:'Дзен',icon:'zen',rules:'Без бомб, жизней и таймера. Заверши раунд в меню паузы.'},
-  {name:'Забег',icon:'run',rules:'Шесть волн и три жизни. Фрукт даёт 2 XP, кусочек — 1 XP. Теряешь жизнь за пропуск обычного фрукта или разрез бомбы. Между волнами выбери одно из трёх улучшений до конца забега.'}
+  {name:'Классика',brief:'3 жизни',icon:'heart',rules:'Три жизни. Пропущенный фрукт или разрезанная бомба отнимают жизнь.'},
+  {name:'Аркада',brief:'60 секунд',icon:'clock',rules:'Набери максимум за 60 секунд. Бомба отнимает 5 секунд. Пропуски не штрафуются.'},
+  {name:'Дзен',brief:'Без бомб и спешки',icon:'zen',rules:'Без бомб, жизней и таймера. Заверши раунд в меню паузы.'},
+  {name:'Забег',brief:'6 волн',icon:'run',rules:'Шесть волн и три жизни. Фрукт даёт 2 XP, кусочек — 1 XP. Теряешь жизнь за пропуск обычного фрукта или разрез бомбы. Между волнами выбери одно из трёх улучшений до конца забега.'}
 ];
 const icon=id=>'<svg><use href="#'+id+'"/></svg>';
 function read(key){try{return localStorage.getItem('sliceRush.'+key)}catch{return null}}
@@ -144,9 +144,17 @@ function fit(){
   strokes.clear();trails=[];
 }
 fit();window.addEventListener('resize',fit);
+modes.forEach(({name,icon:id,brief},i)=>{
+  const button=document.createElement('button');
+  button.className='glass';
+  button.innerHTML=icon(id)+'<span>'+name+'<small>'+brief+'</small></span>';
+  button.onclick=()=>{sound.unlock();sound.click();modeUI(i-mode);button.blur()};
+  $('modes').append(button);
+});
 function modeUI(step=0){
   mode=(mode+step+modes.length)%modes.length;
-  $('mode').innerHTML=icon(modes[mode].icon)+'<span>'+modes[mode].name+'</span>';
+  Array.from($('modes').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
+  $('start').ariaLabel='Играть · '+modes[mode].name;
   $('record').querySelector('b').textContent=record();
 }
 function audioUI(){
@@ -260,7 +268,7 @@ function bind(id,fn){
 knifeUI();bind('knives',knifeMenu);
 bind('start',start);bind('hold',pause);bind('action',act);
 bind('back',()=>state==='pause'?results():home());
-bind('help',help);bind('mode',help);bind('next',()=>modeUI(1));bind('prev',()=>modeUI(-1));
+bind('help',help);
 $('audio').onclick=()=>{
   audible=!audible;save('audio',audible?'on':'off');audioUI();sound.unlock();sound.click();
 };
@@ -281,7 +289,10 @@ window.addEventListener('keydown',e=>{
     else if(state==='pause')$('pauseAudio').click();
     else $('audio').click();
   }
-  if(state==='menu'&&e.code.startsWith('Arrow'))modeUI(e.code==='ArrowLeft'?-1:1);
+  if(state==='menu'&&e.code.startsWith('Arrow')){
+    modeUI(e.code==='ArrowLeft'?-1:e.code==='ArrowRight'?1:2);
+    if($('modes').contains(document.activeElement))document.activeElement.blur();
+  }
   if((e.code==='Space'||e.code==='Enter')&&document.activeElement.tagName!=='BUTTON'){
     e.preventDefault();sound.unlock();
     if(state==='menu')start();else if(state==='play')pause();else act();
