@@ -24,16 +24,17 @@ const juice = (() => {
     [.95,.4,.76],[.91,1,.2],[1.04,.35,.82],null,null,
     [1.01,.36,.78],[.93,.41,.61],[1.15,.28,.91],
     [.93,.75,.35],[1.06,.77,.42],[.94,1,.24],
-    [1.03,.82,.22],[1.1,.69,.58],[1.17,.77,.29]
+    [1.03,.82,.22],[1.1,.69,.58],[1.17,.77,.29],
+    [1.15,.84,.21],[1,.65,.34],[1.08,.72,.28]
   ];
-  function stain(x,y,f,cut,angle,speed,colors){
+  function stain(x,y,f,cut,angle,speed,colors,explosive=false){
     const [base,bright]=colors;
     const [yieldFactor,mist,thickness]=profiles[f.kind];
     const [a,b]=cut.parts.map(part=>part.area);
     const balance=2*Math.sqrt(a*b)/(a+b);
     const size=Math.sqrt((a+b)/Math.PI);
     const energy=clamp(speed/(unit*33),.05,1);
-    const wet=yieldFactor*(.37+.63*balance)*Math.pow(.82,f.depth);
+    const wet=(explosive?1.38:1)*yieldFactor*(.37+.63*balance)*Math.pow(.82,f.depth);
     const r=Math.max(2,f.r*Math.sqrt(cut.w*size)*wet);
     const scale=clamp(r/unit,.12,1.8);
     const reach=1+energy*(1.12-.54*thickness);

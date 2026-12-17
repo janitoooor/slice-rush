@@ -166,7 +166,7 @@ const sound = (() => {
     cut(kind,combo,small,knife=0,pan=0,power=1) {
       if(!enabled||!ctx||ctx.currentTime-lastPop<.041)return;
       lastPop=ctx.currentTime;
-      const pitch=[.7,1.08,1.3,1.2,.95,1.4,1.6,1,1,.84,1.06,1.5,1.76,.72,1.32,.81,1.17,.73][kind]*(.95+Math.random()*.1)*[1,1.14,.72,.92][knife];
+      const pitch=[.7,1.08,1.3,1.2,.95,1.4,1.6,1,1,.84,1.06,1.5,1.76,.72,1.32,.81,1.17,.73,.96,1.45,1.23][kind]*(.95+Math.random()*.1)*[1,1.14,.72,.92][knife];
       const amp=small?.43:1;
       texture(kind,knife,pan,amp,pitch,power);
       voice('noise',3400,730,.1,.23*amp,0,.004,.68);
@@ -181,6 +181,11 @@ const sound = (() => {
       if(combo%8===0) [659,784,988].forEach((n,i)=>mallet(n,.09,.08+i*.06));
     },
     enterBoss(){beat=0;next=0;energy=0},
+    splat(){
+      voice('noise',1400,130,.26,.38,0,.004,.52);
+      voice('sine',235,54,.18,.28);
+      for(let i=0;i<5;i++)voice('triangle',420+i*97,114+i*43,.12,.064,.023*i);
+    },
     impact(){
       voice('sine',166,35,.54,.48);
       voice('noise',900,74,.38,.32);

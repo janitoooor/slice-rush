@@ -54,8 +54,9 @@ nav button{width:var(--round);height:var(--round);font-size:calc(var(--round)*.5
 #overlay[data-state=help] #details{margin-top:.65em}
 #overlay[data-state=help] #details p{margin:.5em 0}
 .bonuses{display:grid;grid-template-columns:repeat(2,1fr);gap:.5em;margin-top:.7em}
-.bonuses div{padding:.32em;font-size:.73em;border-radius:.7em;background:#211347}
-.bonuses canvas{position:static;width:2.6em;height:2.6em;vertical-align:middle}
+.bonuses div{display:flex;align-items:center;text-align:left;gap:.22em;padding:.22em;font-size:.7em;border-radius:.7em;background:#211347}
+.bonuses br{display:none}
+.bonuses canvas{flex:none;position:static;width:2.6em;height:2.6em;vertical-align:middle}
 #hint{top:auto;bottom:10%;font-size:clamp(14px,3vmin,32px);max-width:95%;white-space:normal;width:max-content;transition:opacity .4s}
 #overlay{background:#14082a85;backdrop-filter:blur(7px);display:grid;place-items:center}
 .panel{--u:min(1vh,1.68vw);width:calc(54 * var(--u));padding:calc(4 * var(--u));background:linear-gradient(145deg,#4a3889,#21164b);border:calc(var(--u)*.45) solid #be9bfa;border-radius:calc(var(--u)*5);text-align:center;box-shadow:0 8px #150631,0 20px 60px #13052488,inset 0 5px #fff2;animation:pop .25s ease-out;font-size:calc(var(--u)*3)}

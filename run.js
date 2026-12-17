@@ -1,7 +1,7 @@
 // A run owns its upgrades. Wave time counts only active play.
 const journey=(()=>{
   const stages=[
-    {goal:14,seconds:15,fruit:[0,1,2,3,6],bonus:[7],title:'Проведи быстрым свайпом от края до края фрукта'},
+    {goal:14,seconds:15,fruit:[0,1,2,3,6],bonus:[7,18,19,20],title:'Проведи быстрым свайпом от края до края фрукта'},
     {goal:20,seconds:18,fruit:[4,5],bonus:[12],title:'Сливы, лимоны и ледяная груша',first:12},
     {goal:26,seconds:21,fruit:[9,10],bonus:[14],title:'Питайя, персик и долгое комбо. Берегись бомб!',first:14},
     {goal:32,seconds:24,fruit:[11],bonus:[15],title:'Кокос даёт защиту от одной ошибки',first:15},
@@ -24,6 +24,8 @@ const journey=(()=>{
   // Integer units keep the displayed increment and the applied cap identical.
   // Time is stored in milliseconds, relative sizes and probabilities in percent.
   const balance={
+    blade:{group:'aim',title:'Ширина лезвия',note:'Шире след и зона разреза фруктов.',kind:19,
+      start:100,step:25,cap:200},
     size:{group:'aim',title:'Размер фруктов',note:'Легче попасть по мелким фруктам.',kind:0,
       start:100,step:8,cap:132},
     flight:{group:'aim',title:'Время полёта',note:'Больше времени поймать фрукты вместе.',kind:9,
@@ -75,7 +77,7 @@ const journey=(()=>{
         for(const group of ['aim','chain','guard']){
           const choices=pool.filter(c=>c.group===group);
           if(!choices.length){offered.push({group,...rewards[group]});continue}
-          const same=choices.find(c=>c.id===taken[taken.length-1]);
+          const same=choices.find(c=>c.id===(taken.at(-1)??'blade'));
           offered.push(same||choices[Math.floor(Math.random()*choices.length)]);
         }
         return offered;

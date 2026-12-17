@@ -119,6 +119,35 @@ async function check(browser,file){
     bodies=[];target(11,22);
     line(70,426,330,426,24,90,{pointerType:'touch',width:1,height:1});
     assert(fruits===4,'Touch fallback');
+    for(const kind of [18,19,20]){
+      start();nextWave=Infinity;
+      target(kind);line(30,400,340,400);
+      assert(fruits===1&&score===10,'Bonus pickup '+kind);
+      bodies=[];
+      if(kind===18){
+        target(0,58);line(30,400,340,400);
+        assert(explosive===8&&bodies.length===4&&drops.some(d=>d.type==='pulp'),'Explosion');
+        assert(fruits===2&&score===20&&recuts===0,'Single credit');
+      }
+      if(kind===19){
+        target(11,22);line(30,427,340,427);
+        assert(wide===8&&fruits===2,'Wider collision');
+      }
+      if(kind===20){
+        line(25,400,355,400);
+        const fruit=target(1,38),bomb=target(8);
+        fruit.vy=bomb.vy=0;
+        update(.04);update(.04);
+        assert(infinite>0&&echoes.length&&fruits===2&&bodies.includes(bomb),'Delayed trail');
+        for(let t=0;t<20;t++)update(.04);
+        assert(!echoes.length&&recuts===0,'Trail expiry');
+      }
+      gameArt();drawTrails();
+      for(let t=0;t<210;t++)update(.04);
+      assert(explosive<=0&&wide<=0&&infinite<=0,'Buff expiry');
+    }
+    mode=3;start();run.xp=run.stage.goal;run.time=15;
+    assert(run.offer()[0].id==='blade'&&run.advance('blade')&&bladeScale()===1.25,'Blade upgrade');
     mode=1;start();target(8);line(170,400,210,400);
     line(70,440,330,440,24,90,finger);
     assert(remain===60,'Bomb jitter and near miss');
@@ -131,7 +160,7 @@ async function check(browser,file){
     for(let i=0;i<149;i++)update(.1);
     assert(state==='play'&&run.remaining===1,'Early level');
     const seen=[];
-    for(let i=1;i<=30;i++){
+    for(let i=1;i<=36;i++){
       assert(run.index===i-1&&state==='play','Wave '+i);
       if(i>1){
         run.time=run.stage.seconds;update(.02);
@@ -203,7 +232,7 @@ async function check(browser,file){
       cards[(i-1)%3].click();
       assert(run.time===0&&run.xp===0,'Wave reset');
     }
-    assert(run.taken.length===24&&run.index===30,'Exhausted upgrades');
+    assert(run.taken.length===28&&run.index===36,'Exhausted upgrades');
     const test=journey.create();
     for(let i=0;i<1000;i++){
       test.time=40;test.xp=78;test.defeated=true;

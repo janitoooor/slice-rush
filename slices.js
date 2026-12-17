@@ -33,7 +33,9 @@ const slices = (() => {
       ['#1e206f','#a98aff','#c0f1f0','#9370ef'],['#127ddd','#a6faff','#fff','#31cfff'],
       ['#9f3c0c','#ff9e22','#ffff7d','#ffae14'],['#318414','#dcff87','#fdfd96','#9cde20'],
       ['#512519','#ce8c54','#fff','#fff5dc'],['#9b0622','#ffbec1','#fff3ba','#ffb9ab'],
-      ['#351a86','#86ffff','#faffeb','#21ebce']
+      ['#351a86','#86ffff','#faffeb','#21ebce'],
+      ['#b32316','#ffef76','#fff4ac','#ff5108'],['#047776','#bcffbb','#efffff','#14d1b3'],
+      ['#5612ac','#f9aaff','#fff8ff','#b12fff']
     ][k];
     oval(g,0,0,1,1,rim);
     oval(g,0,0,.96,.96,pith);
@@ -93,12 +95,13 @@ const slices = (() => {
     g.beginPath();g.arc(0,0,.93,3.55,4.95);g.stroke();
     return g.canvas;
   }
-  // Paint the three rare fruits once for both the 2D and the WebGL renderer.
+  // Paint the rare fruits once for both the 2D and the WebGL renderer.
   function rareSkin(kind){
     const g=surface();
     g.translate(144,144);g.scale(100,100);
     const colors=[
-      ['#ffe5ab','#b4642a','#461d12'],['#ffbc80','#ef1238','#7d002b'],['#8fffff','#694eff','#301273']
+      ['#ffe5ab','#b4642a','#461d12'],['#ffbc80','#ef1238','#7d002b'],['#8fffff','#694eff','#301273'],
+      ['#fff883','#ff6404','#a40824'],['#b8ff85','#0de4b1','#006478'],['#ffbaff','#a537ff','#3e117d']
     ][kind-15];
     const light=g.createRadialGradient(-.36,-.46,.01,0,0,1.02);
     colors.forEach((c,i)=>light.addColorStop(i*.5,c));
@@ -114,14 +117,50 @@ const slices = (() => {
       }
     }else if(kind===16){
       for(let i=0;i<280;i++)oval(g,Math.random()*2-1,Math.random()*2-1,.014,.017,'#ffdc7f65');
-    }else{
+    }else if(kind===17){
       for(let i=-3;i<=3;i++){
         g.strokeStyle='#71faff';g.lineWidth=.054;g.beginPath();g.moveTo(0,-1);
         g.bezierCurveTo(i*.46,-.55,i*.46,.55,0,1);g.stroke();
       }
       for(let i=0;i<50;i++)oval(g,Math.random()*2-1,Math.random()*2-1,.021,.021,'#a8feff');
+    }else{
+      // A contrasting symbol stays legible at berry scale.
+      for(let j=0;j<20;j++){
+        g.rotate(TAU/20);
+        oval(g,0,.81,.024,.069,'#fff9b769');
+      }
+      const emblem=new Path2D();
+      if(kind===18){
+        for(let i=0;i<16;i++){
+          const a=i*TAU/16+.12,r=i%2?.34:.76;
+          emblem.lineTo(r*Math.cos(a),r*Math.sin(a));
+        }
+        emblem.closePath();
+      }else if(kind===19){
+        for(const y of [-.22,.19]){
+          emblem.moveTo(-.62,y+.17);emblem.lineTo(.64,y-.27);
+          emblem.quadraticCurveTo(.45,y+.07,-.54,y+.42);emblem.closePath();
+        }
+      }else{
+        emblem.moveTo(0,0);
+        for(const d of [1,-1]){
+          emblem.bezierCurveTo(d*.8,-1.05,d*.8,1.05,0,0);
+        }
+      }
+      g.lineJoin='round';g.strokeStyle='#341043';g.lineWidth=kind===20?.32:.13;g.stroke(emblem);
+      if(kind===20){
+        g.lineWidth=.165;g.strokeStyle='white';g.stroke(emblem);
+      }else{
+        g.fillStyle=kind===18?'#fff885':'white';g.fill(emblem);
+        if(kind===18)oval(g,0,0,.2,.2,'white');
+      }
     }
     g.restore();
+    if(kind>=18){
+      oval(g,-.1,-.99,.052,.23,'#713628',-.54);
+      oval(g,.19,-1.05,.34,.15,'#21750e',-.43);
+      oval(g,.16,-1.09,.29,.098,'#9af62c',-.43);
+    }
     if(kind===16){
       g.fillStyle='#ab112a';g.strokeStyle='#f97028';g.lineWidth=.04;
       g.beginPath();g.moveTo(-.18,-.89);
@@ -143,7 +182,7 @@ const slices = (() => {
         return {x:Math.cos(a)*(k===6?1-.24*y:1),y:y*(k===6?1.09:1)};
       }));
     });
-    for(let k=15;k<=17;k++){
+    for(let k=15;k<=20;k++){
       skins[k]=rareSkin(k);faces[k]=flesh(k);shapes[k]=shapes[0];
     }
   }
@@ -272,5 +311,5 @@ const slices = (() => {
     g.fillStyle='#fff9b4';g.fillRect(-w,0,2*w,.025);
     return g.canvas;
   }
-  return {init,skins,faces,shapes,trace,split,sweep,tear,drawNick,paint};
+  return {init,skins,faces,shapes,trace,split,chord,sweep,tear,drawNick,paint};
 })();
