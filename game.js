@@ -20,7 +20,7 @@ const modes=[
   {name:'Классика',brief:'3 жизни',icon:'heart',rules:'Три жизни. Пропущенный фрукт или разрезанная бомба отнимают жизнь.'},
   {name:'Аркада',brief:'60 секунд',icon:'clock',rules:'Набери максимум за 60 секунд. Бомба отнимает 5 секунд. Пропуски не штрафуются.'},
   {name:'Дзен',brief:'Без бомб и спешки',icon:'zen',rules:'Без бомб, жизней и таймера. Заверши раунд в меню паузы.'},
-  {name:'Забег',brief:'6 волн',icon:'run',rules:'Шесть волн и три жизни. Фрукт даёт 2 XP, кусочек — 1 XP. Теряешь жизнь за пропуск обычного фрукта или разрез бомбы. Между волнами выбери одно из трёх улучшений до конца забега.'}
+  {name:'Забег',brief:'Бесконечные волны',icon:'run',rules:'Волны бесконечны. Продержись до конца отсчёта и набери опыт. Фрукт даёт 2 XP, кусочек — 1 XP. Пропуск или удар по бомбе стоит жизни.'}
 ];
 const icon=id=>'<svg><use href="#'+id+'"/></svg>';
 function read(key){try{return localStorage.getItem('sliceRush.'+key)}catch{return null}}
@@ -141,17 +141,19 @@ function stageHud(){
     $('status').innerHTML=icon('heart')+'×'+lives+
       (run.shields?'<span class="shield">◆'+run.shields+'</span>':'');
   }
-  const caption='Волна '+(run.index+1)+'/'+run.count+'  ·  '+run.xp+'/'+run.stage.goal+' XP';
+  const timer=run.remaining?run.remaining+' с':'Время ✓';
+  const caption='Волна '+(run.index+1)+' · '+timer+' · '+run.xp+'/'+run.stage.goal+' XP';
   if($('journey').firstElementChild.textContent===caption)return;
   $('journey').firstElementChild.textContent=caption;
   $('journey').style.setProperty('--xp',100*run.xp/run.stage.goal+'%');
 }
 function upgrade(){
-  const cards=run.offer();
+  const cards=run.offer(),next=run.next;
+  const preview=next.title;
   dialog('choice','Волна '+(run.index+1)+' пройдена',
-    '<p>Выбери улучшение до конца забега</p><div class="choices"></div>'+
-    '<div class="unlock"><canvas width="96" height="96"></canvas><span>Дальше · '+run.next.title+'</span></div>','');
-  document.querySelector('.unlock canvas').getContext('2d').drawImage(slices.skins[run.next.first],0,0,96,96);
+    '<p>Выбери улучшение</p><div class="choices"></div>'+
+    '<div class="unlock"><canvas width="96" height="96"></canvas><span>Дальше · '+preview+'</span></div>','');
+  document.querySelector('.unlock canvas').getContext('2d').drawImage(slices.skins[next.first],0,0,96,96);
   $('action').hidden=true;
   const list=document.querySelector('.choices');
   for(const {id,title,note,kind,group,change} of cards){
@@ -166,6 +168,9 @@ function upgrade(){
       bodies=[];drops=[];flashes=[];texts=[];chain=chainLeft=0;
       missGrace=0;wave=0;nextWave=elapsed+.36;nextBonus=elapsed;
       bonusOrder=[];untilRest=4;
+      if(id==='ice')ice=8;
+      if(id==='double')boost=8;
+      save('wave',Math.max(Number(read('wave'))||1,run.index+1));
       setState('play');stageHint();updateHud();sound.unlock();sound.start();
     };
     list.append(button);
@@ -199,8 +204,11 @@ modes.forEach(({name,icon:id,brief},i)=>{
 function modeUI(step=0){
   mode=(mode+step+modes.length)%modes.length;
   Array.from($('modes').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
+  const bestWave=Number(read('wave'))||1;
+  $('record').querySelector('div').firstChild.textContent=mode===3?'Волна '+bestWave:'Рекорд';
   $('start').ariaLabel='Играть · '+modes[mode].name;
   $('record').querySelector('b').textContent=record();
+  $('record').ariaLabel='Рекорд '+record()+(mode===3?', лучшая волна '+bestWave:'');
 }
 function audioUI(){
   sound.toggle(audible);
@@ -299,10 +307,10 @@ function end(){
 function results(){
   const best=record(),won=score>best;
   if(won)save('best'+mode,score);
-  dialog('results',run?.won?'Победа!':won?'Новый рекорд!':'Итоги',
-    '<strong>'+score+'</strong>'+(run?'<p>Волна '+(run.index+1)+' из '+run.count+' · '+run.taken.length+' улучш.</p>':'')+'<p>'+modes[mode].name+' · Рекорд '+Math.max(score,best)+'</p>'+
+  dialog('results',won?'Новый рекорд!':'Итоги',
+    '<strong>'+score+'</strong>'+(run?'<p>Волна '+(run.index+1)+' · Лучшая волна '+Math.max(run.index+1,Number(read('wave'))||1)+'</p>':'')+'<p>'+modes[mode].name+' · Рекорд '+Math.max(score,best)+'</p>'+
     '<p>Заработано '+money('+'+earned)+' · Всего '+money(wallet.coins)+'</p><p>Фруктов '+fruits+'<br>Повторных разрезов '+recuts+'</p><p>Лучшая серия <b>'+bestChain+'</b></p>','Ещё раз','В меню');
-  if(won||run?.won)sound.star();else sound.over();
+  if(won)sound.star();else sound.over();
 }
 function act(){
   if(state==='help'||state==='tools')setState('menu');
@@ -389,7 +397,7 @@ function fruitRadius(kind){
 }
 function pacing(seconds,mode){
   if(mode===3){
-    const ramp=(run?.index||0)/5;
+    const ramp=Math.min(1.5,(run?.index||0)/5);
     return {ramp,speed:.93+.21*ramp,interval:1.55-.35*ramp};
   }
   // Give the opening volleys room, then increase pressure gradually.
@@ -878,6 +886,12 @@ function update(dt){
     elapsed+=dt;boost-=dt;chainLeft-=dt;ice-=dt;rush-=dt;extraTime-=dt;
     if(elapsed>=nextFade){juice.fade();nextFade=elapsed+.5}
     if(chainLeft<=0)chain=0;
+    if(run){
+      const before=run.remaining;
+      run.time+=dt;
+      if(before!==run.remaining)stageHud();
+      if(run.done)end();
+    }
     if(mode===1){remain-=dt;if(remain<=0)end()}
     if(elapsed>=nextWave&&state==='play')launch();
     if((run?wave>=2:elapsed>4))$('hint').style.opacity=0;
@@ -885,7 +899,7 @@ function update(dt){
   }else{
     finishIn-=dt;
     if(finishIn<=0){
-      if(run?.done&&!run.won&&lives>0)upgrade();else results();
+      if(run?.done&&lives>0)upgrade();else results();
       return;
     }
   }

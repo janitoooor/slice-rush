@@ -1,13 +1,26 @@
-// A run owns its upgrades. Only its final score can outlive the match.
+// A run owns its upgrades. Wave time counts only active play.
 const journey=(()=>{
   const stages=[
-    {goal:10,fruit:[0,1,2,3,6],bonus:[7],title:'Проведи быстрым свайпом от края до края фрукта'},
-    {goal:14,fruit:[4,5],bonus:[12],title:'Сливы, лимоны и ледяная груша',first:12},
-    {goal:18,fruit:[9,10],bonus:[14],title:'Питайя, персик и долгое комбо. Берегись бомб!',first:14},
-    {goal:22,fruit:[11],bonus:[15],title:'Кокос даёт защиту от одной ошибки',first:15},
-    {goal:26,fruit:[],bonus:[16],title:'Гранат даёт 6 опыта за разрез',first:16},
-    {goal:30,fruit:[],bonus:[17,13],title:'Лунная дыня даёт лёд и двойные очки',first:17}
+    {goal:24,seconds:15,fruit:[0,1,2,3,6],bonus:[7],title:'Проведи быстрым свайпом от края до края фрукта'},
+    {goal:32,seconds:18,fruit:[4,5],bonus:[12],title:'Сливы, лимоны и ледяная груша',first:12},
+    {goal:42,seconds:21,fruit:[9,10],bonus:[14],title:'Питайя, персик и долгое комбо. Берегись бомб!',first:14},
+    {goal:52,seconds:24,fruit:[11],bonus:[15],title:'Кокос даёт защиту от одной ошибки',first:15},
+    {goal:64,seconds:27,fruit:[],bonus:[16],title:'Гранат даёт 6 опыта за разрез',first:16},
+    {goal:78,seconds:30,fruit:[],bonus:[17,13],title:'Лунная дыня даёт лёд и двойные очки',first:17}
   ];
+  function stageAt(index){
+    if(index<stages.length)return stages[index];
+    const step=Math.min(5,index-5);
+    const goal=78+8*step,seconds=30+2*step;
+    // Rotate the guaranteed opening bonus without growing the random pool.
+    const first=[13,15,16,12,17,14,7][(index-6)%7];
+    return {goal,seconds,first,title:'Волна '+(index+1)+' · '+seconds+' с · '+goal+' XP'};
+  }
+  const rewards={
+    aim:{id:'ice',title:'Ледяной старт',change:'8 с замедления',note:'В начале следующей волны.',kind:12},
+    chain:{id:'double',title:'Золотой старт',change:'Очки ×2 на 8 с',note:'В начале следующей волны.',kind:7},
+    guard:{id:'shield',title:'Запасной щит',change:'+1 щит',note:'Поглотит один удар или промах.',kind:15}
+  };
   // Integer units keep the displayed increment and the applied cap identical.
   // Time is stored in milliseconds, relative sizes and probabilities in percent.
   const balance={
@@ -30,20 +43,20 @@ const journey=(()=>{
   function create(){
     const stats=Object.fromEntries(ids.map(id=>[id,balance[id].start]));
     const taken=[];
-    let offered=[];
+    let offered=[],stage=stageAt(0);
     return {
-      index:0,xp:0,shields:0,taken,stats,
-      get stage(){return stages[this.index]},
-      get next(){return stages[this.index+1]},
-      get count(){return stages.length},
-      get done(){return this.xp>=this.stage.goal},
-      get won(){return this.done&&this.index===stages.length-1},
+      index:0,xp:0,time:0,shields:0,taken,stats,
+      get stage(){return stage},
+      get next(){return stageAt(this.index+1)},
+      get remaining(){return Math.max(0,Math.ceil(stage.seconds-this.time))},
+      get quota(){return !this.remaining&&this.xp>=stage.goal},
+      get done(){return this.quota},
       pool(key){return stages.slice(0,this.index+1).flatMap(s=>s[key])},
       gain(kind,small){
         this.xp=Math.min(this.stage.goal,this.xp+(small?1:kind===16?6:2));
       },
       offer(){
-        if(!this.done||!this.next)return [];
+        if(!this.done)return [];
         if(offered.length)return offered;
         const pool=[];
         for(const id of ids){
@@ -59,7 +72,7 @@ const journey=(()=>{
         // Keep the last investment available for a focused build, until capped.
         for(const group of ['aim','chain','guard']){
           const choices=pool.filter(c=>c.group===group);
-          if(!choices.length)continue;
+          if(!choices.length){offered.push({group,...rewards[group]});continue}
           const same=choices.find(c=>c.id===taken[taken.length-1]);
           offered.push(same||choices[Math.floor(Math.random()*choices.length)]);
         }
@@ -67,10 +80,14 @@ const journey=(()=>{
       },
       advance(id){
         const card=offered.find(c=>c.id===id);
-        if(!card||!this.done||!this.next)return false;
-        stats[id]=card.after;
-        taken.push(id);offered=[];
-        this.index++;this.xp=0;
+        if(!card||!this.done)return false;
+        if(balance[id]){
+          stats[id]=card.after;
+          taken.push(id);
+        }else if(id==='shield')this.shields++;
+        offered=[];
+        stage=stageAt(++this.index);
+        this.xp=this.time=0;
         return true;
       },
       names(){return [...new Set(taken)].map(id=>balance[id].title+' '+format(balance[id],stats[id]))}
