@@ -808,9 +808,13 @@ function updateBoss(dt){
   for(const f of team)f.attack=boss.attack;
   if(Math.ceil(boss.attack)!==before)stageHud();
 }
-function damageBoss(f,angle){
-  f.nick=null;
-  if(!bosses.hit(f,angle))return false;
+function damageBoss(f,angle,pass){
+  if(!bosses.hit(f,angle)){
+    f.marks=f.marks?.filter(mark=>mark!==pass);
+    return false;
+  }
+  pass.hit=true;
+  rememberMark(f,pass);
   if(!f.hp){
     const next=boss.nextToss;
     team=team.filter(member=>member!==f);
@@ -833,6 +837,16 @@ function bladeReach(e,dx,dy){
   // Project the contact ellipse across the swipe. Some phones report 1×1.
   const finger=e.pointerType==='touch'?Math.hypot((e.width||1)*dy,(e.height||1)*dx)/(2*Math.hypot(dx,dy)):0;
   return bladeScale()*Math.max(clamp(unit*.18,6,16),e.pointerType==='touch'?clamp(finger,11,22):0);
+}
+// Trace updates the same object until the blade exits. Keep every damaging
+// hit, but bound cosmetic scratches during an arbitrarily long Zen fight.
+function rememberMark(f,pass){
+  const marks=f.marks??=[];
+  if(marks.includes(pass))return;
+  if(!pass.hit&&marks.filter(mark=>!mark.hit).length>=8){
+    marks.splice(marks.findIndex(mark=>!mark.hit),1);
+  }
+  marks.push(pass);
 }
 function scoreNick(f,pass,motion){
   if(!f.scars)f.scars=[];
@@ -870,7 +884,7 @@ function swipe(a,b,speed,motion){
       const length=Math.hypot(tip.x-start.x,tip.y-start.y);
       const moved=Math.hypot(b.x-pass.x,b.y-pass.y);
       if(!f.depth&&length*f.r>7&&moved>7){
-        f.nick=pass;
+        rememberMark(f,pass);
         if(!f.bossType&&length>=.32&&moved>=length*f.r*.65)motion.wounds.set(f,pass);
       }
       if(pass.entered&&pass.exited&&moved>=length*f.r*.72)cut=slices.split(f,start,tip);
@@ -879,7 +893,7 @@ function swipe(a,b,speed,motion){
       if(!motion.guides.has(f))motion.guides.set(f,a);
       cut=slices.sweep(f,motion.guides.get(f),b,motion.reach);
     }
-    if(cut)hits.push({f,t,cut});
+    if(cut)hits.push({f,t,cut,pass});
   }
   if(motion.active){
     for(const [f,pass] of motion.wounds){
@@ -892,12 +906,12 @@ function swipe(a,b,speed,motion){
   // Bank crossings until this same gesture clears the minimum distance.
   for(const hit of hits.sort((a,b)=>a.t-b.t))motion.pending.push(hit);
   if(!motion.active||!motion.pending.length)return;
-  for(const {f,cut} of motion.pending){
+  for(const {f,cut,pass} of motion.pending){
     if(state!=='play')break;
     const index=bodies.indexOf(f);
     if(index<0)continue;
     const angle=cut?cut.angle+f.angle:Math.atan2(dy,dx);
-    if(f.bossType&&!damageBoss(f,angle))continue;
+    if(f.bossType&&!damageBoss(f,angle,pass))continue;
     bodies.splice(index,1);
     if(f.orbit)f.orbit.bomb=null;
     if(f.bossType&&f.bomb)bodies=bodies.filter(other=>other!==f.bomb);
@@ -1306,11 +1320,11 @@ function gameArt(){
     if(!pose.smoke)visible.push(pose);
   }
   volume.draw(g,visible.length?[...targets,...visible]:targets,width,height,dpr);
-  for(const f of targets)if(f.nick)slices.drawNick(g,f);
+  for(const f of targets)if(f.marks)slices.drawMarks(g,f);
   for(const pose of visible){
     if(!volume.ready)bosses.fallback(g,pose);
+    if(pose.marks)slices.drawMarks(g,pose);
     bosses.front(g,pose);
-    if(pose.nick)slices.drawNick(g,pose);
     if(pose.bomb)drawFruit(pose.bomb);
   }
   if(boss?.intro){

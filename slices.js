@@ -273,13 +273,12 @@ const slices = (() => {
     const angle=Math.atan2(b.y-a.y,b.x-a.x);
     return chord(f,0,0,Math.cos(angle),Math.sin(angle));
   }
-  function drawNick(g,f){
-    for(const mark of f.scars||[])if(mark!==f.nick)drawMark(g,f,mark);
-    drawMark(g,f,f.nick);
+  function drawMarks(g,f){
+    for(const mark of f.marks)drawMark(g,f,mark);
   }
-  function drawMark(g,f,{start,tip}){
+  function drawMark(g,f,{start,tip,hit}){
     const dx=tip.x-start.x,dy=tip.y-start.y,len=Math.hypot(dx,dy);
-    const w=Math.min(.13,len*.22);
+    const w=Math.min(hit?.095:.13,len*.22);
     g.save();
     g.translate(f.x,f.y);g.rotate(f.angle);g.scale(f.r,f.r);
     g.translate(start.x-f.cx,start.y-f.cy);g.rotate(Math.atan2(dy,dx));
@@ -287,7 +286,7 @@ const slices = (() => {
     g.beginPath();g.moveTo(0,0);
     g.quadraticCurveTo(len*.42,-w,len,0);
     g.quadraticCurveTo(len*.36,w,0,0);
-    g.lineWidth=.035;g.strokeStyle='#49091b';g.stroke();g.clip();
+    g.lineWidth=hit?.024:.035;g.strokeStyle='#49091b';g.stroke();g.clip();
     g.drawImage(faces[f.kind],0,-len*.44,len,len);
     g.fillStyle='#650a24aa';g.fillRect(0,-w,len,w);
     g.strokeStyle='#fff5b9';g.lineWidth=.024;
@@ -313,5 +312,5 @@ const slices = (() => {
     g.fillStyle='#fff9b4';g.fillRect(-w,0,2*w,.025);
     return g.canvas;
   }
-  return {init,skins,faces,shapes,trace,split,chord,sweep,tear,drawNick,paint};
+  return {init,skins,faces,shapes,trace,split,chord,sweep,tear,drawMarks,paint};
 })();

@@ -23,7 +23,7 @@ async function check(browser,file){
   }
   await swipe(200);
   await page.evaluate(()=>{
-    if(!bodies[0].nick||fruits||score||run.xp||chain)throw Error('Partial stroke');
+    if(!bodies[0].marks?.length||fruits||score||run.xp||chain)throw Error('Partial stroke');
   });
   await swipe(305);
   await page.click('#hold');
@@ -83,14 +83,14 @@ async function check(browser,file){
     mode=2;start();
     const small=target(3,14);
     line(170,400,210,400);
-    assert(!score&&small.nick,'Short stroke through berry');
+    assert(!score&&small.marks?.length,'Short stroke through berry');
     line(40,400,340,400,80,1500);
     assert(!score,'Slow drag');
     line(190,400,320,400);
     assert(!score,'Started inside');
     bodies=[];const large=target(0,64);
     line(40,458,340,458);
-    assert(!score&&large.nick,'Graze');
+    assert(!score&&large.marks?.length,'Graze');
     line(40,400,340,400,60);
     assert(fruits===1&&bodies.length===2,'Many input samples');
     for(const f of bodies)f.age=.2;
@@ -107,7 +107,7 @@ async function check(browser,file){
     assert(fruits===1&&score===10&&chain===1,'Continue from inside');
     bodies=[];target(0,55);
     line(60,400,158,400);line(320,400,222,400);
-    assert(fruits===1&&bodies[0].scars.length===2,'Two shallow cuts');
+    assert(fruits===1&&bodies[0].scars.length===2&&bodies[0].marks.length===2,'Two shallow cuts');
     line(190,265,190,370);
     assert(fruits===2&&score===20,'Third shallow cut');
     bodies=[];target(11,22);
@@ -165,6 +165,7 @@ async function check(browser,file){
         const f=boss,{x,y,vertical,hp}=f,d=Math.max(36,f.r*1.35);
         if(vertical)line(x,y-d,x,y+d);else line(x-d,y,x+d,y);
         assert(f.hp===hp-1,'Hit '+f.bossType.id+' wave '+waveNumber());
+        assert(f.marks.filter(mark=>mark.hit).length===f.max-f.hp,'Persistent boss hits');
         if(!boss)break;
         if(f.hp&&f.bossType.id==='ninja')assert(f.smoke>0,'Ninja smoke');
         for(let k=0;k<(f.smoke?20:8);k++)update(.04);
@@ -212,7 +213,9 @@ async function check(browser,file){
         line(boss.x-85,boss.y,boss.x,boss.y);
         assert(boss.hp===hp,'Partial boss cut');
         if(id==='frost'){
+          const before=boss.marks.slice();
           line(boss.x,boss.y-100,boss.x,boss.y+100);
+          assert(before.length&&boss.marks.length===before.length&&before.every(m=>boss.marks.includes(m)),'Shield preserves existing cuts');
           assert(boss.hp===hp,'Ice shield');
         }
         if(i===3){
@@ -262,6 +265,16 @@ async function check(browser,file){
       previous=key;
     }
     const best=read('wave');
+    mode=2;start();zen.number=3;startBoss();
+    for(let i=0;i<36;i++)update(.04);
+    line(boss.x-100,boss.y-17,boss.x+100,boss.y-17);
+    const firstMark=boss.marks[0];
+    for(let i=0;i<12;i++)update(.04);
+    line(boss.x,boss.y-100,boss.x,boss.y+100);
+    for(let i=0;i<12;i++)update(.04);
+    for(let i=0;i<20;i++)line(boss.x-100,boss.y+i,boss.x,boss.y+i);
+    assert(boss.hp===2&&boss.marks.includes(firstMark)&&boss.marks.length===10,'Scratch budget protects hits');
+    gameArt();
     mode=2;start();
     for(let i=1;i<=51;i++){
       assert(zen.number===i&&!run&&state==='play'&&!$('journey').hidden,'Zen wave '+i);
