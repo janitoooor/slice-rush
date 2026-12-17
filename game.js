@@ -13,12 +13,14 @@ const palette=[
   ['#a4ed09','#f4ff99'],['#ca2194','#ffa79d'],['#ffdf08','#ffff8e'],
   ['#ff003c','#ffaaa2'],['#ffb000','#fffe88'],['#ff5122','#ffde51'],
   ['#ee0a84','#ffa0ef'],['#ff6e38','#ffe793'],['#5851fa','#b6adff'],
-  ['#14baff','#d6ffff'],['#ff7500','#ffde41'],['#8ade00','#efff82']
+  ['#14baff','#d6ffff'],['#ff7500','#ffde41'],['#8ade00','#efff82'],
+  ['#fff0c3','#fff'],['#dc0053','#ffa5a1'],['#26efdb','#d7ffff']
 ];
 const modes=[
   {name:'Классика',icon:'heart',rules:'Три жизни. Пропущенный фрукт или разрезанная бомба отнимают жизнь.'},
   {name:'Аркада',icon:'clock',rules:'Набери максимум за 60 секунд. Бомба отнимает 5 секунд. Пропуски не штрафуются.'},
-  {name:'Дзен',icon:'zen',rules:'Без бомб, жизней и таймера. Заверши раунд в меню паузы.'}
+  {name:'Дзен',icon:'zen',rules:'Без бомб, жизней и таймера. Заверши раунд в меню паузы.'},
+  {name:'Забег',icon:'run',rules:'Шесть волн и три жизни. Фрукт даёт 2 XP, кусочек — 1 XP. Теряешь жизнь за пропуск обычного фрукта или разрез бомбы. Между волнами выбери одно из трёх улучшений до конца забега.'}
 ];
 const icon=id=>'<svg><use href="#'+id+'"/></svg>';
 function read(key){try{return localStorage.getItem('sliceRush.'+key)}catch{return null}}
@@ -33,6 +35,100 @@ let shake=0,freeze=0,redFlash=0,clock=0,finishIn=0,missGrace=0;
 let nextImpact=0,nextFade=0;
 const limits={pieces:20,drops:112,labels:8,flashes:9};
 const record=()=>Number(read('best'+mode))||0;
+const knives=[
+  {name:'Катана',note:'Мягкий хлопок',color:'#9ae6ff',edge:'#418bca',width:1,shape:'M48 22Q109 23 162 9Q155 25 49 32Z'},
+  {name:'Керамика',note:'Звон капель',color:'#81ffce',edge:'#04a98d',width:.75,shape:'M48 20Q125 17 158 24Q128 41 49 38Z'},
+  {name:'Тесак',note:'Глубокий стук',color:'#ffe06d',edge:'#ff7335',width:1.26,shape:'M48 19L142 10Q149 10 149 18L146 44Q94 50 48 43Z'},
+  {name:'Зубчатый',note:'Шорох кожуры',color:'#ff9fcc',edge:'#d63bbb',width:.92,shape:'M48 20H151Q164 22 157 33H148'+ 'q-5 -6 -10 0'.repeat(10)+'Z'}
+];
+const savedKnife=Number(read('knife'));
+let knife=knives[savedKnife]?savedKnife:0;
+let musicOn=read('music')!=='off';
+function knifeArt(i){
+  const k=knives[i];
+  return `<svg viewBox="0 0 170 58" aria-hidden="true">
+    <g transform="rotate(-7 84 29)" stroke="#190f3e" stroke-linejoin="round" stroke-width="3">
+    <path d="${k.shape}" fill="${k.color}"/>
+    <path d="M53 24L133 21L60 28H53Z" fill="#fff" stroke="none"/>
+    ${i===2?'<circle cx="139" cy="19" r="3" fill="#25164c"/>':''}
+    <rect x="4" y="19" width="48" height="15" rx="6" fill="${k.edge}"/>
+    <path d="M10 21H41" stroke="#fff9" stroke-width="2"/>
+    <path d="M16 20L11 33 M26 20L21 33 M36 20L31 33" stroke="#1b103e"/>
+    <rect x="42" y="${i===0?10:17}" width="9" height="${i===0?33:20}" rx="4" fill="#ffdd59"/>
+    </g></svg>`;
+}
+function knifeUI(){
+  $('knives').innerHTML=knifeArt(knife)+'Ножи';
+}
+function knifeMenu(){
+  const paused=state==='pause';
+  dialog(paused?'toolsPause':'tools','Ножи',
+    '<div class="picks">'+knives.map((k,i)=>`<button style="--tint:${k.color}">${knifeArt(i)}${k.name}<small>${k.note}</small></button>`).join('')+
+    '</div><div class="mix"><button id="fx"></button><button id="music"></button></div>','Готово');
+  const buttons=[...document.querySelectorAll('.picks button')];
+  function sync(){
+    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===knife));
+    $('fx').textContent='Звук '+(audible?'вкл.':'выкл.');
+    $('music').textContent='Музыка '+(musicOn?'вкл.':'выкл.');
+  }
+  buttons.forEach((b,i)=>b.onclick=()=>{
+    knife=i;save('knife',i);knifeUI();sync();
+    sound.unlock();sound.cut(1,1,false,i);
+  });
+  $('fx').onclick=()=>{$('audio').click();sync()};
+  $('music').onclick=()=>{
+    musicOn=!musicOn;save('music',musicOn?'on':'off');sync();
+    sound.unlock();sound.click();
+  };
+  sync();
+}
+let run=null;
+function comboMultiplier(){
+  const tier=Math.min(4,Math.floor(chain/3));
+  return (100+tier*(run?.stats.power??100))/100;
+}
+function stageHint(){
+  $('hint').textContent=run.stage.title;
+  $('hint').style.opacity=1;
+}
+function stageHud(){
+  const health='×'+lives+(run.shields?'◆'+run.shields:'');
+  if($('status').textContent!==health){
+    $('status').innerHTML=icon('heart')+'×'+lives+
+      (run.shields?'<span class="shield">◆'+run.shields+'</span>':'');
+  }
+  const caption='Волна '+(run.index+1)+'/'+run.count+'  ·  '+run.xp+'/'+run.stage.goal+' XP';
+  if($('journey').firstElementChild.textContent===caption)return;
+  $('journey').firstElementChild.textContent=caption;
+  $('journey').style.setProperty('--xp',100*run.xp/run.stage.goal+'%');
+}
+function upgrade(){
+  const cards=run.offer();
+  dialog('choice','Волна '+(run.index+1)+' пройдена',
+    '<p>Выбери улучшение до конца забега</p><div class="choices"></div>'+
+    '<div class="unlock"><canvas width="96" height="96"></canvas><span>Дальше · '+run.next.title+'</span></div>','');
+  document.querySelector('.unlock canvas').getContext('2d').drawImage(slices.skins[run.next.first],0,0,96,96);
+  $('action').hidden=true;
+  const list=document.querySelector('.choices');
+  for(const {id,title,note,kind,group,change} of cards){
+    const button=document.createElement('button');
+    button.dataset.stat=id;
+    button.dataset.group=group;
+    button.innerHTML='<canvas width="112" height="112"></canvas><span>'+title+
+      '<b>'+change+'</b><small>'+note+'</small></span>';
+    button.firstChild.getContext('2d').drawImage(slices.skins[kind],0,0,112,112);
+    button.onclick=()=>{
+      if(state!=='choice'||!run.advance(id))return;
+      bodies=[];drops=[];flashes=[];texts=[];chain=chainLeft=0;
+      missGrace=0;wave=0;nextWave=elapsed+.36;nextBonus=elapsed;
+      bonusOrder=[];untilRest=4;
+      setState('play');stageHint();updateHud();sound.unlock();sound.start();
+    };
+    list.append(button);
+  }
+  list.firstChild.focus({preventScroll:true});
+  sound.star();
+}
 function fit(){
   const oldW=width,oldH=height,oldU=unit;
   width=innerWidth;height=innerHeight;dpr=Math.min(devicePixelRatio,1.6,Math.sqrt(2.2e6/(width*height)));
@@ -64,7 +160,8 @@ function fullUI(){
 }
 function setState(s){
   state=s;
-  const menu=s==='menu'||s==='help',overlay=s!=='menu'&&s!=='play'&&s!=='ending';
+  $('overlay').dataset.state=s;
+  const menu=s==='menu'||s==='help'||s==='tools',overlay=s!=='menu'&&s!=='play'&&s!=='ending';
   $('stage').classList.toggle('playing',!menu);
   $('menu').hidden=$('record').hidden=$('help').hidden=!menu;
   $('fullscreen').hidden=!menu||!document.fullscreenEnabled;
@@ -80,13 +177,20 @@ function setState(s){
 function dialog(s,title,html,action,back){
   $('heading').textContent=title;$('heading').classList.toggle('rules',s==='help');
   $('details').innerHTML=html;
+  $('action').hidden=false;
   $('action').textContent=action;
   $('back').hidden=!back;$('back').textContent=back||'';
   setState(s);
 }
 function help(){
+  if(mode===3){
+    dialog('help','Забег','<p>Режь свайпами. '+modes[mode].rules+'</p>'+
+      '<p><b>Волна 4</b> · Кокос даёт щит</p><p><b>Волна 5</b> · Гранат даёт 6 XP</p>'+
+      '<p><b>Волна 6</b> · Лунная дыня замедляет фрукты и удваивает очки</p>','Понятно');
+    return;
+  }
   dialog('help',modes[mode].name,
-    '<p>Проведи пальцем по фруктам и кусочкам или зажми левую кнопку мыши и веди.</p><p>'+modes[mode].rules+'</p>'+
+    '<p>Сделай свайп пальцем или мышью с зажатой кнопкой. Тап и удержание не режут.</p><p>'+modes[mode].rules+'</p>'+
     '<p>Фрукт <b>+10</b>, кусочек <b>+3</b>. Комбо до <b>×5</b>.</p><div class="bonuses"></div>',
     'Понятно');
   const effects=['Очки ×2 · 5 с','Замедление · 5 с','Ливень · 6 с',mode===1?'+5 с к раунду':'Долгое комбо · 8 с'];
@@ -105,22 +209,30 @@ function resetFX(){
   nextImpact=0;nextFade=.5;
 }
 function home(){
-  resetFX();modeUI();setState('menu');
+  run=null;resetFX();modeUI();setState('menu');
 }
 function start(){
   if(!ready) return;
   resetFX();
+  run=mode===3?journey.create():null;
+  $('journey').hidden=!run;
   score=elapsed=boost=wave=chain=chainLeft=fruits=bestChain=recuts=0;
   lives=3;remain=60;nextWave=.12;nextBonus=rand(2,3);bonusOrder=[];lastPattern='';lastSide=0;untilRest=4;
   $('score').textContent=0;
-  $('hint').textContent=(matchMedia('(pointer:coarse)').matches?'Веди пальцем':'Зажми кнопку мыши и веди')+' · Режь и кусочки!';
+  $('hint').textContent=(matchMedia('(pointer:coarse)').matches?'Смахни пальцем':'Зажми кнопку мыши и проведи')+' · Режь и кусочки!';
   $('hint').style.opacity=1;
+  if(run)stageHint();
   $('status').innerHTML=mode===0?icon('heart').repeat(3):mode===2?icon('zen'):'60';
   setState('play');sound.start();updateHud();
 }
 function pause(){
   if(state!=='play')return;
-  dialog('pause','Пауза','<p>'+modes[mode].name+' · '+score+' очк.</p><p>'+modes[mode].rules+'</p><button class="link" id="pauseAudio">Звук '+(audible?'вкл.':'выкл.')+'</button>','Продолжить','Завершить раунд');
+  showPause();
+}
+function showPause(){
+  const skills=run?.names().join(' · ');
+  dialog('pause','Пауза','<p>'+modes[mode].name+' · '+score+' очк.</p><p>'+modes[mode].rules+'</p>'+(skills?'<p class="perks">'+skills+'</p>':'')+'<button class="link" id="pauseKnives">Ножи · '+knives[knife].name+'</button><button class="link" id="pauseAudio">Звук '+(audible?'вкл.':'выкл.')+'</button>','Продолжить','Завершить раунд');
+  $('pauseKnives').onclick=knifeMenu;
   $('pauseAudio').onclick=()=>{$('audio').click();$('pauseAudio').textContent='Звук '+(audible?'вкл.':'выкл.')};
 }
 function end(){
@@ -131,19 +243,21 @@ function end(){
 function results(){
   const best=record(),won=score>best;
   if(won)save('best'+mode,score);
-  dialog('results',won?'Новый рекорд!':'Итоги',
-    '<strong>'+score+'</strong><p>'+modes[mode].name+' · Рекорд '+Math.max(score,best)+'</p>'+
+  dialog('results',run?.won?'Победа!':won?'Новый рекорд!':'Итоги',
+    '<strong>'+score+'</strong>'+(run?'<p>Волна '+(run.index+1)+' из '+run.count+' · '+run.taken.length+' улучш.</p>':'')+'<p>'+modes[mode].name+' · Рекорд '+Math.max(score,best)+'</p>'+
     '<p>Фруктов '+fruits+'<br>Повторных разрезов '+recuts+'</p><p>Лучшая серия <b>'+bestChain+'</b></p>','Ещё раз','В меню');
-  if(won)sound.star();else sound.over();
+  if(won||run?.won)sound.star();else sound.over();
 }
 function act(){
-  if(state==='help')setState('menu');
+  if(state==='help'||state==='tools')setState('menu');
+  else if(state==='toolsPause')showPause();
   else if(state==='pause')setState('play');
   else if(state==='results')start();
 }
 function bind(id,fn){
   $(id).onclick=()=>{sound.unlock();sound.click();fn()};
 }
+knifeUI();bind('knives',knifeMenu);
 bind('start',start);bind('hold',pause);bind('action',act);
 bind('back',()=>state==='pause'?results():home());
 bind('help',help);bind('mode',help);bind('next',()=>modeUI(1));bind('prev',()=>modeUI(-1));
@@ -160,9 +274,13 @@ window.addEventListener('blur',pause);
 window.addEventListener('keydown',e=>{
   if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
   if(e.code==='Escape'||e.code==='KeyP'){
-    if(state==='play')pause();else if(state==='pause'||state==='help')act();
+    if(state==='play')pause();else if(['pause','help','tools','toolsPause'].includes(state))act();
   }
-  if(e.code==='KeyM')$('audio').click();
+  if(e.code==='KeyM'){
+    if(state==='tools'||state==='toolsPause')$('fx').click();
+    else if(state==='pause')$('pauseAudio').click();
+    else $('audio').click();
+  }
   if(state==='menu'&&e.code.startsWith('Arrow'))modeUI(e.code==='ArrowLeft'?-1:1);
   if((e.code==='Space'||e.code==='Enter')&&document.activeElement.tagName!=='BUTTON'){
     e.preventDefault();sound.unlock();
@@ -199,16 +317,21 @@ Promise.all([sheet,splash,extra,wood,$('logo')].map(loadTexture)).then(()=>{
 });
 
 // Relative radii in atlas order. Keep small berries hittable on a phone.
-const radii=[1.78,.93,.91,.65,.56,.74,.52,.87,.91,1.12,.86,.29,.97,1.32,.71];
+const radii=[1.78,.93,.91,.65,.56,.74,.52,.87,.91,1.12,.86,.29,.97,1.32,.71,1.08,.89,1.32];
 const patterns=['banks','steps','arc','relay','drift'];
 let lastSide=0,untilRest=4;
 let lastPattern='';
 const pick=list=>list[Math.floor(Math.random()*list.length)];
 function fruitRadius(kind){
   const variance=kind===8?1:rand(.9,1.1);
-  return Math.max(Math.min(14,unit*.40),unit*radii[kind]*variance);
+  const radius=Math.max(Math.min(14,unit*.40),unit*radii[kind]*variance);
+  return run&&regular.includes(kind)?radius*run.stats.size/100:radius;
 }
 function pacing(seconds,mode){
+  if(mode===3){
+    const ramp=(run?.index||0)/5;
+    return {ramp,speed:.93+.21*ramp,interval:1.55-.35*ramp};
+  }
   // Give the opening volleys room, then increase pressure gradually.
   const progress=clamp((seconds-6)/[84,54,104][mode],0,1);
   const ramp=progress*(.65+.35*progress);
@@ -229,7 +352,8 @@ function launch(){
   const first=wave===0;
   const hasBonus=elapsed>=nextBonus;
   const activeBomb=bodies.find(f=>f.kind===8);
-  const hazard=mode!==2&&wave>=3&&!raining&&!hasBonus&&!activeBomb&&Math.random()<.18+.13*ramp;
+  const bombChance=run?run.stats.bomb/100:.18+.13*ramp;
+  const hazard=mode!==2&&(run?run.index>=2&&wave>=1:wave>=3)&&!raining&&!hasBonus&&!activeBomb&&Math.random()<bombChance;
   const side=activeBomb?activeBomb.side:hazard?-direction:0;
   // Reserve a strip for the entire flight of a bomb, even across waves.
   const margin=side?unit*2.55:0;
@@ -241,13 +365,15 @@ function launch(){
   const count=total-Number(hasBonus);
   lastSide=lead;
   const kinds=[];
+  const available=run?run.pool('fruit'):regular;
   for(let i=0;i<count;i++){
-    const choices=regular.filter(k=>!kinds.includes(k)&&(!first||k!==11));
+    const choices=available.filter(k=>!kinds.includes(k)&&(!first||k!==11));
     kinds.push(pick(choices));
   }
   if(hasBonus){
-    if(!bonusOrder.length)bonusOrder=[7,12,13,14];
-    const bonus=bonusOrder.splice(Math.floor(Math.random()*bonusOrder.length),1)[0];
+    if(!bonusOrder.length)bonusOrder=run?run.pool('bonus'):[7,12,13,14];
+    const slot=first&&run?.stage.first?bonusOrder.indexOf(run.stage.first):Math.floor(Math.random()*bonusOrder.length);
+    const bonus=bonusOrder.splice(slot,1)[0];
     kinds.splice(Math.floor(Math.random()*(count+1)),0,bonus);
     nextBonus=elapsed+rand(5.2,7.2);
   }
@@ -299,7 +425,7 @@ function launch(){
       const x=position(anchor-drift),endX=position(anchor+drift);
       const target=attempt?rand(.22,.56):top;
       const apex=Math.max(height*target,height*.13+r);
-      const rate=speed*pace*rand(.94,1.06);
+      const rate=speed*pace*rand(.94,1.06)/(run?run.stats.flight/100:1);
       const wait=Math.min(delay,first?.28:.78)/speed;
       const candidate=trajectory(kind,r,x,endX,apex,rate,wait,raining,0);
       const blocked=obstruction(candidate);
@@ -363,6 +489,7 @@ function crossesBomb(f,bomb){
 }
 function updateHud(){
   if($('score').textContent!==String(score))$('score').textContent=score;
+  if(run)stageHud();
   if(mode===0)Array.from($('status').children).forEach((el,i)=>el.classList.toggle('lost',i>=lives));
   if(mode===1){
     const t=Math.max(0,Math.ceil(remain));
@@ -397,15 +524,18 @@ function burst(x,y,kind,amount,angle=0,strength=0){
 }
 function penalty(x,y,bomb){
   if(!bomb && missGrace>0)return;
-  if(!bomb)missGrace=.52;
+  if(!bomb)missGrace=run?run.stats.grace/1000:.52;
   chain=chainLeft=0;
   shake=bomb?18:6;redFlash=bomb?.6:.28;
   if(bomb){
     sound.boom();burst(x,y,8,66);freeze=.085;
     flashes.push({x,y,age:0,boom:true});
   }else sound.miss();
-  if(mode===0)lives--;else remain-=5;
-  label(x,y,mode===0?'−1 ♥':'−5 с','#ff5858',1.25);
+  const shield=run&&run.shields>0;
+  if(shield)run.shields--;
+  else if(mode===0||run)lives--;
+  else remain-=5;
+  label(x,y,shield?'ЩИТ':mode===1?'−5 с':'−1 ♥',shield?'#8bfffa':'#ff5858',1.25);
   updateHud();
   if(lives<=0||remain<=0)end();
 }
@@ -426,16 +556,20 @@ function strike(f,cut,angle,speed){
       if(mode===1){remain+=5;msg='+5 СЕКУНД!'}
       else {extraTime=8;msg='ДОЛГОЕ КОМБО!'}
     }
+    if(kind===15){run.shields++;msg='+1 ЩИТ'}
+    if(kind===16)msg='+6 XP';
+    if(kind===17){ice=boost=5;msg='ЛЁД И ×2!'}
     sound.power(kind);label(width*.5,height*.66,msg,palette[kind][1],1.13,1.15);
   }
   if(small)recuts++;else fruits++;
-  chainWindow=extraTime>0?2.5:ice>0?1.95:1.45;
+  chainWindow=((run?.stats.combo??1450)+(extraTime>0?1050:ice>0?500:0))/1000;
   chain++;chainLeft=chainWindow;bestChain=Math.max(chain,bestChain);
-  const multi=Math.min(5,1+Math.floor(chain/3));
-  const points=(small?3:10)*multi*(boost>0?2:1);
+  const multi=comboMultiplier();
+  if(run)run.gain(kind,small);
+  const points=Math.round((small?3:10)*multi*(boost>0?2:1));
   score+=points;
   const strength=bladePower(speed);
-  sound.cut(kind,chain,small);
+  sound.cut(kind,chain,small,knife,clamp(x/width*2-1,-1,1),strength);
   $('hint').style.opacity=0;
   label(x,y-r*.55,'+'+points,small?'#fffac2':'#fff',small?.7:1,small?.3:.46);
   if(chain%8===0){
@@ -503,6 +637,7 @@ function swipe(a,b,speed=unit*16){
     strike(f,cut,angle,speed);
   }
   if(!hits.length)return;
+  if(run?.done&&state==='play')end();
   if(flashes.length>limits.flashes)flashes.splice(0,flashes.length-limits.flashes);
   // Prioritize intact targets and recently cut pieces during a large combo.
   let pieces=0;
@@ -511,6 +646,7 @@ function swipe(a,b,speed=unit*16){
   }
 }
 const bladePower=speed=>clamp(speed/(unit*30),0,1);
+const minSwipe=()=>clamp(unit*.62,22,38);
 function point(e){return {x:e.clientX,y:e.clientY,t:clock,ms:e.timeStamp}}
 scene.onpointerdown=e=>{
   if((state!=='play'&&state!=='menu')||e.button!==0)return;
@@ -521,14 +657,39 @@ scene.onpointerdown=e=>{
 function move(e){
   const trail=strokes.get(e.pointerId);
   if(!trail)return;
-  const a=trail[trail.length-1],b=point(e);
+  const a=trail.lastPoint||trail[trail.length-1],b=point(e);
   const len=Math.hypot(a.x-b.x,a.y-b.y);
   if(len<1.6)return;
+  trail.lastPoint=b;
   const speed=len*1000/Math.max(3,b.ms-a.ms);
   b.power=bladePower(speed);
-  if(speed>55&&state==='play')swipe(a,b,speed);
-  sound.swoop(speed);
-  trail.push(b);
+  // Measure displacement per pointer, independent of fading visual samples.
+  // Stationary jitter must never accumulate into an armed stroke.
+  const min=minSwipe();
+  if(!trail.motion||b.ms-a.ms>100){
+    trail.motion={anchor:a,active:false,pending:[a]};
+  }
+  const m=trail.motion;
+  const moved=p=>Math.hypot(b.x-p.x,b.y-p.y);
+  if(m.active&&b.ms-m.anchor.ms>92){
+    m.active=false;m.pending=[a];
+  }
+  if(!m.active){
+    const path=m.pending;
+    while(path.length>1&&(b.ms-path[0].ms>160||path.length>60))path.shift();
+    path.push(b);
+    if(moved(path[0])<min||speed<=55)return;
+    m.active=true;m.anchor=b;
+    // Keep the original curve through the first fruit, even at high input rates.
+    for(let i=1;i<path.length&&state==='play';i++)swipe(path[i-1],path[i],speed);
+    trail.length=0;trail.push(...path);
+    m.pending=null;
+  }else{
+    if(moved(m.anchor)>=min*.4)m.anchor=b;
+    if(speed>55&&state==='play')swipe(a,b,speed);
+    trail.push(b);
+  }
+  sound.swoop(speed,knife);
   if(trail.length>72)trail.shift();
 }
 scene.onpointermove=e=>{
@@ -569,7 +730,8 @@ function drawTrails(){
       const tail=path[0];
       spine.push({x:tail.x,y:tail.y,nx:last.nx,ny:last.ny,d:length});
     }
-    const width=.85*Math.min(thickness,length*.16)*Math.sqrt(fade);
+    const tool=knives[knife];
+    const width=.85*tool.width*Math.min(thickness,length*.16)*Math.sqrt(fade);
     for(const p of spine){
       const u=p.d/length;
       p.radius=width*Math.min(1,u*7)*Math.pow(1-u,.82);
@@ -583,12 +745,16 @@ function drawTrails(){
       }
       ink.closePath();ink.globalAlpha=alpha*fade;ink.fillStyle=color;ink.fill();
     }
-    ribbon(-1.35,1.7,gold?'#ff8b17':'#22cfff',.17);
-    ribbon(-.78,1.14,gold?'#ffb32f':'#418bca',.52);
-    ribbon(-.46,.8,gold?'#ffe481':'#9ae6ff',.88);
+    ribbon(-1.35,1.7,gold?'#ff8b17':tool.color,.17);
+    ribbon(-.78,1.14,gold?'#ffb32f':tool.edge,.52);
+    ribbon(-.46,.8,gold?'#ffe481':tool.color,.88);
     ribbon(-.38,.29,'#fff',1);
     ribbon(.57,.68,'#fff',.87);
+    if(knife===3)ribbon(-.99,-.86,'#fff',.9);
     ink.globalAlpha=fade;
+    if(knife===1)for(let i=2;i<spine.length;i+=4){
+      const p=spine[i];shine(ink,p.x+p.nx*p.radius,p.y+p.ny*p.radius,p.radius*.56,'white',i);
+    }
     ink.globalCompositeOperation='lighter';
     const head=spine[0];
     shine(ink,tip.x,tip.y,width*.82,'#e5ffff',Math.atan2(head.ny,head.nx)+.3);
@@ -601,7 +767,7 @@ function bladeFlash(f){
   const t=f.age/.145;
   if(t>=1)return;
   const glow=(1-t)*(f.small?.67:1);
-  const gold=boost>0,accent=gold?'#ffad38':'#4ccfff';
+  const gold=boost>0,accent=gold?'#ffad38':knives[knife].color;
   const w=Math.min(f.r*.16,unit*.1)*(1-t*.58);
   const length=f.r+unit*(.46+.76*f.strength);
   g.rotate(f.angle);
@@ -628,7 +794,7 @@ function bladeFlash(f){
   }
 }
 function update(dt){
-  if(state==='play')sound.music(chain,rush>0,boost>0);
+  if(state==='play'&&musicOn)sound.music(chain,rush>0,boost>0);
   missGrace-=dt;
   shake=Math.max(0,shake-dt*43);redFlash=Math.max(0,redFlash-dt*1.35);
   const step=dt*(freeze>0?.1:ice>0?.51:1);
@@ -639,11 +805,14 @@ function update(dt){
     if(chainLeft<=0)chain=0;
     if(mode===1){remain-=dt;if(remain<=0)end()}
     if(elapsed>=nextWave&&state==='play')launch();
-    if(elapsed>4)$('hint').style.opacity=0;
+    if((run?wave>=2:elapsed>4))$('hint').style.opacity=0;
     if(Math.floor((elapsed-dt)*10)!==Math.floor(elapsed*10)&&(mode===1||!$('boost').hidden))updateHud();
   }else{
     finishIn-=dt;
-    if(finishIn<=0){results();return}
+    if(finishIn<=0){
+      if(run?.done&&!run.won&&lives>0)upgrade();else results();
+      return;
+    }
   }
   for(let i=bodies.length-1;i>=0;i--){
     const f=bodies[i];
@@ -660,7 +829,7 @@ function update(dt){
     if(f.solid)volume.tumble(f,motion);
     if((f.y>height+f.r*1.2&&f.vy>0)||(f.depth&&(f.fallTime>1||f.x < -2*f.r||f.x>width+2*f.r))){
       bodies.splice(i,1);
-      if(!f.depth&&!f.free&&rush<=0&&regular.includes(f.kind)&&mode===0&&state==='play')penalty(f.x,height-unit,false);
+      if(!f.depth&&!f.free&&rush<=0&&regular.includes(f.kind)&&(mode===0||run)&&state==='play')penalty(f.x,height-unit,false);
     }
   }
   for(const d of drops){
@@ -811,8 +980,8 @@ function gameArt(){
   g.restore();
   if(chain>=2&&chainLeft>0){
     const size=unit*.61*(1+.18*Math.max(0,(chainLeft-chainWindow+.18)/.18));
-    const multi=Math.min(5,1+Math.floor(chain/3));
-    lettering('КОМБО '+chain+(multi>1?'  ×'+multi:''),width*.5,height*.844,size,'#ffe93b',-.052);
+    const multi=comboMultiplier();
+    lettering('КОМБО '+chain+(multi>1?'  ×'+String(multi).replace('.',','):''),width*.5,height*.844,size,'#ffe93b',-.052);
     g.fillStyle='#260c45aa';g.fillRect(width*.5-unit*2.15,height*.902,unit*4.3,5);
     g.fillStyle='#fff371';g.fillRect(width*.5-unit*2.15,height*.902,unit*4.3*chainLeft/chainWindow,5);
   }
@@ -823,7 +992,7 @@ function frame(now){
   previous=now;clock+=dt;
   if(state==='play'||state==='ending')update(dt);
   g.clearRect(0,0,width,height);
-  if(state==='menu'||state==='help')titleArt();else gameArt();
+  if(state==='menu'||state==='help'||state==='tools')titleArt();else gameArt();
   drawTrails();
   requestAnimationFrame(frame);
 }

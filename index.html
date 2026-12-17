@@ -12,6 +12,7 @@
 <body>
 <svg style="position:absolute;width:0;height:0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <defs>
+    <symbol id="run" viewBox="0 0 32 32"><path fill="#ffdd4a" d="M17 1l4 9 10 2-7.5 7 1.5 11-9-5-10 5 2-11-7-7 11-2z"/><path fill="#fff9ce" d="M16 7l1 7-10 0 7-2z"/></symbol>
     <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fffaa1"/><stop offset=".37" stop-color="#ffdf29"/><stop offset="1" stop-color="#ff8a00"/></linearGradient>
     <linearGradient id="red" x2="0" y2="1"><stop stop-color="#ff9e86"/><stop offset=".4" stop-color="#ff364a"/><stop offset="1" stop-color="#e1083e"/></linearGradient>
     <symbol id="cup" viewBox="0 0 40 40">
@@ -40,13 +41,15 @@
     <button class="primary" id="start"><svg><use href="#play"/></svg>Играть</button>
     <div id="modes" class="glass">
       <button id="prev" aria-label="Предыдущий режим"><svg><use href="#arrow"/></svg></button>
-      <button id="mode" aria-label="Правила режима"><svg><use href="#heart"/></svg><span>Классика</span></button>
+      <button id="mode" aria-label="Правила режима"><svg><use href="#zen"/></svg><span>Дзен</span></button>
       <button id="next" aria-label="Следующий режим"><svg><use href="#arrow"/></svg></button>
     </div>
+    <button id="knives" class="glass">Ножи</button>
   </div>
   <div id="hud" hidden>
     <div id="score">0</div>
     <div id="status" class="glass"></div>
+    <div id="journey" hidden><span></span><i></i></div>
     <div id="boost" hidden></div>
     <div id="hint"></div>
   </div>
@@ -71,5 +74,6 @@
 <script src="slices.js"></script>
 <script src="juice.js"></script>
 <script src="volume.js"></script>
+<script src="run.js"></script>
 <script src="game.js"></script>
 </body></html>
