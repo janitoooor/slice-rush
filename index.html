@@ -29,10 +29,17 @@
     <symbol id="expand" viewBox="0 0 32 32"><path d="M5 12V5H12M20 5H27V12M27 20V27H20M12 27H5V20" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="shrink" viewBox="0 0 32 32"><path d="M4 12H12V4M20 4V12H28M28 20H20V28M12 28V20H4" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="pause" viewBox="0 0 32 32"><rect x="6" y="5" width="7" height="22" rx="2"/><rect x="19" y="5" width="7" height="22" rx="2"/></symbol>
+    <symbol id="coin" viewBox="0 0 36 36">
+      <circle cx="18" cy="19" r="16" fill="#bb5306"/>
+      <circle cx="18" cy="17" r="15" fill="url(#gold)" stroke="#fff499" stroke-width="2"/>
+      <circle cx="18" cy="17" r="11" fill="#ffb516" stroke="#dc7106" stroke-width="2"/>
+      <path d="M18 7l3 7 7 1-5.5 5 1 7-5.5-4-6 4 1-7-5-5 7-1z" fill="#fff88f"/>
+    </symbol>
   </defs>
 </svg>
 <main id="stage">
   <div id="bay"></div>
+  <canvas id="board" aria-hidden="true"></canvas>
   <canvas id="juice" aria-hidden="true"></canvas>
   <canvas id="scene" aria-label="Поле для разрезания фруктов"></canvas>
   <div id="menu">
@@ -40,6 +47,7 @@
     <div id="modes" role="group" aria-label="Выбери режим"></div>
     <button class="primary" id="start"><svg><use href="#play"/></svg>Играть</button>
     <button id="knives" class="glass">Ножи</button>
+    <button id="boards" class="glass"><canvas width="96" height="70"></canvas>Доски</button>
   </div>
   <div id="hud" hidden>
     <div id="score">0</div>
@@ -70,5 +78,6 @@
 <script src="juice.js"></script>
 <script src="volume.js"></script>
 <script src="run.js"></script>
+<script src="boards.js"></script>
 <script src="game.js"></script>
 </body></html>

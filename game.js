@@ -36,13 +36,30 @@ let nextImpact=0,nextFade=0;
 const limits={pieces:20,drops:112,labels:8,flashes:9};
 const record=()=>Number(read('best'+mode))||0;
 const knives=[
-  {name:'Катана',note:'Мягкий хлопок',color:'#9ae6ff',edge:'#418bca',width:1,shape:'M48 22Q109 23 162 9Q155 25 49 32Z'},
-  {name:'Керамика',note:'Звон капель',color:'#81ffce',edge:'#04a98d',width:.75,shape:'M48 20Q125 17 158 24Q128 41 49 38Z'},
-  {name:'Тесак',note:'Глубокий стук',color:'#ffe06d',edge:'#ff7335',width:1.26,shape:'M48 19L142 10Q149 10 149 18L146 44Q94 50 48 43Z'},
-  {name:'Зубчатый',note:'Шорох кожуры',color:'#ff9fcc',edge:'#d63bbb',width:.92,shape:'M48 20H151Q164 22 157 33H148'+ 'q-5 -6 -10 0'.repeat(10)+'Z'}
+  {name:'Катана',price:0,combo:150,note:'+0,15 с на комбо',color:'#9ae6ff',edge:'#418bca',width:1,shape:'M48 22Q109 23 162 9Q155 25 49 32Z'},
+  {name:'Керамика',price:30,duration:2,note:'+2 с к бонусам на время',color:'#81ffce',edge:'#04a98d',width:.75,shape:'M48 20Q125 17 158 24Q128 41 49 38Z'},
+  {name:'Тесак',price:75,fruit:2,note:'+2 очка за фрукт',color:'#ffe06d',edge:'#ff7335',width:1.26,shape:'M48 19L142 10Q149 10 149 18L146 44Q94 50 48 43Z'},
+  {name:'Зубчатый',price:140,piece:4,note:'+4 очка за кусочек',color:'#ff9fcc',edge:'#d63bbb',width:.92,shape:'M48 20H151Q164 22 157 33H148'+ 'q-5 -6 -10 0'.repeat(10)+'Z'}
 ];
-const savedKnife=Number(read('knife'));
-let knife=knives[savedKnife]?savedKnife:0;
+const coinRate=50;
+let wallet;
+try{wallet=JSON.parse(read('wallet'))}catch{}
+if(!Number.isSafeInteger(wallet?.coins)||wallet.coins<0||!Array.isArray(wallet.owned)||
+   !Number.isInteger(wallet.rest)||wallet.rest<0||wallet.rest>=coinRate){
+  wallet={coins:0,rest:0,owned:[0],knife:0};
+}
+const owns=i=>i===0||wallet.owned.includes(i);
+let knife=knives[wallet.knife]&&owns(wallet.knife)?wallet.knife:0;
+if(!Array.isArray(wallet.boards))wallet.boards=[0];
+let board=boards.items[wallet.board]&&wallet.boards.includes(wallet.board)?wallet.board:0;
+let earned=0;
+function credit(points){
+  const total=wallet.rest+points,coins=Math.floor(total/coinRate);
+  wallet.rest=total%coinRate;
+  wallet.coins+=coins;earned+=coins;
+  save('wallet',JSON.stringify(wallet));
+}
+const money=n=>'<span class="money">'+icon('coin')+n+'</span>';
 let musicOn=read('music')!=='off';
 function knifeArt(i){
   const k=knives[i];
@@ -58,22 +75,49 @@ function knifeArt(i){
     </g></svg>`;
 }
 function knifeUI(){
-  $('knives').innerHTML=knifeArt(knife)+'Ножи';
+  $('knives').innerHTML=knifeArt(knife)+'Ножи'+money(wallet.coins);
 }
-function knifeMenu(){
+function boardUI(){
+  if(!ready)return;
+  boards.draw($('board'),board);
+  boards.draw($('boards').firstChild,board);
+}
+function knifeMenu(){shop(false)}
+function boardMenu(){shop(true)}
+function shop(isBoard){
   const paused=state==='pause';
-  dialog(paused?'toolsPause':'tools','Ножи',
-    '<div class="picks">'+knives.map((k,i)=>`<button style="--tint:${k.color}">${knifeArt(i)}${k.name}<small>${k.note}</small></button>`).join('')+
+  const items=isBoard?boards.items:knives;
+  const owned=isBoard?wallet.boards:wallet.owned;
+  const title=isBoard?'Доски':'Ножи';
+  const art=i=>isBoard?'<canvas width="300" height="150"></canvas>':knifeArt(i);
+  dialog(paused?'toolsPause':'tools',title,
+    '<div class="wallet"></div><div class="picks">'+
+    items.map((k,i)=>`<button style="--tint:${k.color}">${art(i)}${k.name}${k.note?'<small>'+k.note+'</small>':''}<span></span></button>`).join('')+
     '</div><div class="mix"><button id="fx"></button><button id="music"></button></div>','Готово');
   const buttons=[...document.querySelectorAll('.picks button')];
+  if(isBoard)buttons.forEach((b,i)=>boards.draw(b.firstChild,i));
   function sync(){
-    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===knife));
+    document.querySelector('.wallet').innerHTML='Баланс '+money(wallet.coins)+' · '+coinRate+' очков = '+money(1);
+    buttons.forEach((b,i)=>{
+      const cost=items[i].price,bought=i===0||owned.includes(i);
+      const selected=i===(isBoard?board:knife);
+      b.setAttribute('aria-pressed',selected);
+      b.disabled=!bought&&wallet.coins<cost;
+      b.lastChild.innerHTML=bought?(selected?(isBoard?'Выбрана':'Выбран'):'Выбрать'):(b.disabled?'Цена ':'Купить ')+money(cost);
+    });
     $('fx').textContent='Звук '+(audible?'вкл.':'выкл.');
     $('music').textContent='Музыка '+(musicOn?'вкл.':'выкл.');
   }
   buttons.forEach((b,i)=>b.onclick=()=>{
-    knife=i;save('knife',i);knifeUI();sync();
-    sound.unlock();sound.cut(1,1,false,i);
+    if(i!==0&&!owned.includes(i)){
+      if(wallet.coins<items[i].price)return;
+      wallet.coins-=items[i].price;
+      owned.push(i);
+    }
+    sound.unlock();
+    if(isBoard){wallet.board=board=i;boardUI();sound.click()}
+    else {wallet.knife=knife=i;sound.cut(1,1,false,i)}
+    save('wallet',JSON.stringify(wallet));knifeUI();sync();
   });
   $('fx').onclick=()=>{$('audio').click();sync()};
   $('music').onclick=()=>{
@@ -134,10 +178,11 @@ function fit(){
   width=innerWidth;height=innerHeight;dpr=Math.min(devicePixelRatio,1.6,Math.sqrt(2.2e6/(width*height)));
   unit=Math.min(width*.092,height*.083,110);
   gravity=height*1.72;juice.resize(width,height);
-  for(const canvas of [scene,blade]){
+  for(const canvas of [scene,blade,$('board')]){
     canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
-    canvas.getContext('2d').setTransform(dpr,0,0,dpr,0,0);
+    if(canvas.id!=='board')canvas.getContext('2d').setTransform(dpr,0,0,dpr,0,0);
   }
+  boardUI();
   for(const f of bodies){
     f.x*=width/oldW;f.y*=height/oldH;f.vx*=width/oldW;f.vy*=height/oldH;f.r*=unit/oldU;
   }
@@ -200,9 +245,10 @@ function help(){
   }
   dialog('help',modes[mode].name,
     '<p>'+howTo+'</p><p>'+modes[mode].rules+'</p>'+
-    '<p>Фрукт <b>+10</b>, кусочек <b>+3</b>. Комбо до <b>×5</b>.</p><div class="bonuses"></div>',
+    '<p>Фрукт <b>+'+basePoints(false)+'</b>, кусочек <b>+'+basePoints(true)+'</b>. Комбо до <b>×5</b>.</p><div class="bonuses"></div>',
     'Понятно');
-  const effects=['Очки ×2 · 5 с','Замедление · 5 с','Ливень · 6 с',mode===1?'+5 с к раунду':'Долгое комбо · 8 с'];
+  const effects=[`Очки ×2 · ${duration(5)} с`,`Замедление · ${duration(5)} с`,`Ливень · ${duration(6)} с`,
+    mode===1?`+${duration(5)} с к раунду`:`Долгое комбо · ${duration(8)} с`];
   [7,12,13,14].forEach((kind,i)=>{
     const row=document.createElement('div'),c=document.createElement('canvas');
     c.width=c.height=90;
@@ -218,16 +264,16 @@ function resetFX(){
   nextImpact=0;nextFade=.5;
 }
 function home(){
-  run=null;resetFX();modeUI();setState('menu');
+  run=null;resetFX();knifeUI();modeUI();setState('menu');
 }
 function start(){
   if(!ready) return;
   resetFX();
   run=mode===3?journey.create():null;
   $('journey').hidden=!run;
-  score=elapsed=boost=wave=chain=chainLeft=fruits=bestChain=recuts=0;
+  score=earned=elapsed=boost=wave=chain=chainLeft=fruits=bestChain=recuts=0;
   lives=3;remain=60;nextWave=.12;nextBonus=rand(2,3);bonusOrder=[];lastPattern='';lastSide=0;untilRest=4;
-  $('score').textContent=0;
+  $('score').textContent=0;$('score').classList.remove('long');
   $('hint').textContent=(matchMedia('(pointer:coarse)').matches?'Проведи пальцем':'Зажми кнопку мыши и проведи')+' быстро через весь фрукт';
   $('hint').style.opacity=1;
   if(run)stageHint();
@@ -240,8 +286,9 @@ function pause(){
 }
 function showPause(){
   const skills=run?.names().join(' · ');
-  dialog('pause','Пауза','<p>'+modes[mode].name+' · '+score+' очк.</p><p>'+modes[mode].rules+'</p>'+(skills?'<p class="perks">'+skills+'</p>':'')+'<button class="link" id="pauseKnives">Ножи · '+knives[knife].name+'</button><button class="link" id="pauseAudio">Звук '+(audible?'вкл.':'выкл.')+'</button>','Продолжить','Завершить раунд');
+  dialog('pause','Пауза','<p>'+modes[mode].name+' · '+score+' очк. · '+money('+'+earned)+'</p><p>'+modes[mode].rules+'</p>'+(skills?'<p class="perks">'+skills+'</p>':'')+'<div class="gear"><button class="link" id="pauseKnives">Ножи · '+knives[knife].name+'</button><button class="link" id="pauseBoards">Доски · '+boards.items[board].name+'</button></div><button class="link" id="pauseAudio">Звук '+(audible?'вкл.':'выкл.')+'</button>','Продолжить','Завершить раунд');
   $('pauseKnives').onclick=knifeMenu;
+  $('pauseBoards').onclick=boardMenu;
   $('pauseAudio').onclick=()=>{$('audio').click();$('pauseAudio').textContent='Звук '+(audible?'вкл.':'выкл.')};
 }
 function end(){
@@ -254,7 +301,7 @@ function results(){
   if(won)save('best'+mode,score);
   dialog('results',run?.won?'Победа!':won?'Новый рекорд!':'Итоги',
     '<strong>'+score+'</strong>'+(run?'<p>Волна '+(run.index+1)+' из '+run.count+' · '+run.taken.length+' улучш.</p>':'')+'<p>'+modes[mode].name+' · Рекорд '+Math.max(score,best)+'</p>'+
-    '<p>Фруктов '+fruits+'<br>Повторных разрезов '+recuts+'</p><p>Лучшая серия <b>'+bestChain+'</b></p>','Ещё раз','В меню');
+    '<p>Заработано '+money('+'+earned)+' · Всего '+money(wallet.coins)+'</p><p>Фруктов '+fruits+'<br>Повторных разрезов '+recuts+'</p><p>Лучшая серия <b>'+bestChain+'</b></p>','Ещё раз','В меню');
   if(won||run?.won)sound.star();else sound.over();
 }
 function act(){
@@ -266,7 +313,8 @@ function act(){
 function bind(id,fn){
   $(id).onclick=()=>{sound.unlock();sound.click();fn()};
 }
-knifeUI();bind('knives',knifeMenu);
+knifeUI();bind('knives',knifeMenu);bind('boards',boardMenu);
+$('boards').disabled=true;
 bind('start',start);bind('hold',pause);bind('action',act);
 bind('back',()=>state==='pause'?results():home());
 bind('help',help);
@@ -318,7 +366,7 @@ startButton.style.fontSize='calc(var(--u)*3.9)';
 Promise.all([sheet,splash,extra,wood,$('logo')].map(loadTexture)).then(()=>{
   slices.init(sheet,extra);
   volume.init(slices.skins,slices.faces);
-  ready=true;
+  ready=true;boardUI();$('boards').disabled=false;
   startButton.innerHTML=startCaption;
   startButton.style.fontSize='';
   startButton.disabled=false;
@@ -500,7 +548,10 @@ function crossesBomb(f,bomb){
   return false;
 }
 function updateHud(){
-  if($('score').textContent!==String(score))$('score').textContent=score;
+  if($('score').textContent!==String(score)){
+    $('score').textContent=score;
+    $('score').classList.toggle('long',score>=10000);
+  }
   if(run)stageHud();
   if(mode===0)Array.from($('status').children).forEach((el,i)=>el.classList.toggle('lost',i>=lives));
   if(mode===1){
@@ -551,35 +602,37 @@ function penalty(x,y,bomb){
   updateHud();
   if(lives<=0||remain<=0)end();
 }
+const basePoints=small=>small?3+(knives[knife].piece||0):10+(knives[knife].fruit||0);
+const duration=base=>base+(knives[knife].duration||0);
 function strike(f,cut,angle,speed){
   const {x,y,r,kind}=f;
   if(kind===8){penalty(x,y,true);return}
   if(kind===7){
-    boost=5;sound.star();burst(x,y,7,48);
+    boost=duration(5);sound.star();burst(x,y,7,48);
     label(x,y,'×2 ОЧКИ!','#fff654',1.35,1.05);
     shake=6;updateHud();return;
   }
   const small=f.depth>0;
   if(!small&&kind>=12){
     let msg;
-    if(kind===12){ice=5;msg='ЗАМОРОЗКА!'}
-    if(kind===13){rush=6;nextWave=elapsed+.32;msg='ЛИВЕНЬ!'}
+    if(kind===12){ice=duration(5);msg='ЗАМОРОЗКА!'}
+    if(kind===13){rush=duration(6);nextWave=elapsed+.32;msg='ЛИВЕНЬ!'}
     if(kind===14){
-      if(mode===1){remain+=5;msg='+5 СЕКУНД!'}
-      else {extraTime=8;msg='ДОЛГОЕ КОМБО!'}
+      if(mode===1){remain+=duration(5);msg='+'+duration(5)+' СЕКУНД!'}
+      else {extraTime=duration(8);msg='ДОЛГОЕ КОМБО!'}
     }
     if(kind===15){run.shields++;msg='+1 ЩИТ'}
     if(kind===16)msg='+6 XP';
-    if(kind===17){ice=boost=5;msg='ЛЁД И ×2!'}
+    if(kind===17){ice=boost=duration(5);msg='ЛЁД И ×2!'}
     sound.power(kind);label(width*.5,height*.66,msg,palette[kind][1],1.13,1.15);
   }
   if(small)recuts++;else fruits++;
-  chainWindow=((run?.stats.combo??1450)+(extraTime>0?1050:ice>0?500:0))/1000;
+  chainWindow=((run?.stats.combo??1450)+(knives[knife].combo||0)+(extraTime>0?1050:ice>0?500:0))/1000;
   chain++;chainLeft=chainWindow;bestChain=Math.max(chain,bestChain);
   const multi=comboMultiplier();
   if(run)run.gain(kind,small);
-  const points=Math.round((small?3:10)*multi*(boost>0?2:1));
-  score+=points;
+  const points=Math.round(basePoints(small)*multi*(boost>0?2:1));
+  score+=points;credit(points);
   const strength=bladePower(speed);
   sound.cut(kind,chain,small,knife,clamp(x/width*2-1,-1,1),strength);
   $('hint').style.opacity=0;
