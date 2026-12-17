@@ -4,15 +4,16 @@ const volume=(()=>{
   const maxCuts=4;
   const view=new Float32Array(9),planes=new Float32Array(maxCuts*4),grain=new Float32Array(maxCuts*3);
   let gl,program,vertexArray,loc,ready=false;
-  const target=document.createElement('canvas'),textures=[];
+  const target=document.createElement('canvas'),textures=[],bossTextures=[];
   const vertex=`#version 300 es
     precision highp float;
     uniform vec4 pose;
+    uniform float span;
     uniform vec2 center;
     uniform vec2 radius;
     out vec2 local;
     void main(){
-      vec2 xy=vec2(gl_VertexID==1||gl_VertexID==3?1.0:-1.0,gl_VertexID>=2?1.0:-1.0)*1.44;
+      vec2 xy=vec2(gl_VertexID==1||gl_VertexID==3?1.0:-1.0,gl_VertexID>=2?1.0:-1.0)*span;
       vec2 screen=pose.xy+radius*(mat2(pose.z,pose.w,-pose.w,pose.z)*(xy-center));
       local=xy;
       gl_Position=vec4(screen,0.,1.);
@@ -24,13 +25,14 @@ const volume=(()=>{
     uniform sampler2D skin;
     uniform sampler2D pulp;
     uniform vec4 pose;
+    uniform float span;
     uniform mat3 basis;
     uniform int cuts;
 
     uniform vec4 planes[${maxCuts}];
     uniform vec3 grain[${maxCuts}];
     uniform float pixel;
-    vec4 peel(vec2 p){return textureLod(skin,vec2(.5)+p/2.88,max(0.,log2(pixel*100.)));}
+    vec4 peel(vec2 p){return textureLod(skin,vec2(.5)+p/(span*2.),max(0.,log2(pixel*100.)));}
     void main(){
       float radial=dot(local,local);
       vec4 original=peel(local);
@@ -117,7 +119,7 @@ const volume=(()=>{
       gl.useProgram(program);
       vertexArray=gl.createVertexArray();gl.bindVertexArray(vertexArray);
       loc={};
-      for(const key of ['skin','pulp','pose','radius','center','basis','cuts','planes','grain','pixel']){
+      for(const key of ['skin','pulp','span','pose','radius','center','basis','cuts','planes','grain','pixel']){
         loc[key]=gl.getUniformLocation(program,key);
       }
       gl.uniform1i(loc.skin,0);gl.uniform1i(loc.pulp,1);
@@ -131,6 +133,7 @@ const volume=(()=>{
         return id;
       }
       skins.forEach((s,k)=>{if(faces[k])textures[k]=[texture(s),texture(faces[k])]});
+      for(const type of bosses.roster)bossTextures[type.kind]=type.art.map(texture);
       ready=true;
     }catch(error){console.warn('3D',error);ready=false}
   }
@@ -249,7 +252,9 @@ const volume=(()=>{
       gl.uniform2f(loc.radius,2*f.r/w,-2*f.r/h);
       gl.uniform2f(loc.center,f.cx,f.cy);
       gl.uniform1f(loc.pixel,1/(f.r*scale));
-      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,textures[f.kind][0]);
+      gl.uniform1f(loc.span,f.bossType?2:1.44);
+      const skin=f.bossType?bossTextures[f.kind][Number(f.hurt>.14)]:textures[f.kind][0];
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,skin);
       gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,textures[f.kind][1]);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }

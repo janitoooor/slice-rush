@@ -46,11 +46,13 @@ const journey=(()=>{
     let offered=[],stage=stageAt(0);
     return {
       index:0,xp:0,time:0,shields:0,taken,stats,
+      defeated:false,
       get stage(){return stage},
       get next(){return stageAt(this.index+1)},
       get remaining(){return Math.max(0,Math.ceil(stage.seconds-this.time))},
       get quota(){return !this.remaining&&this.xp>=stage.goal},
-      get done(){return this.quota},
+      get bossWave(){return (this.index+1)%3===0},
+      get done(){return this.quota&&(!this.bossWave||this.defeated)},
       pool(key){return stages.slice(0,this.index+1).flatMap(s=>s[key])},
       gain(kind,small){
         this.xp=Math.min(this.stage.goal,this.xp+(small?1:kind===16?6:2));
@@ -88,6 +90,7 @@ const journey=(()=>{
         offered=[];
         stage=stageAt(++this.index);
         this.xp=this.time=0;
+        this.defeated=false;
         return true;
       },
       names(){return [...new Set(taken)].map(id=>balance[id].title+' '+format(balance[id],stats[id]))}

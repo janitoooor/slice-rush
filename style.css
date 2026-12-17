@@ -160,7 +160,13 @@ h1{text-transform:uppercase;font-size:1.75em;margin:0;color:#ffda3d;text-shadow:
   #knives,#boards{bottom:2vh;font-size:2.1vmin}
   #menu{--size:.84vh;padding:6vh 0 10vh}
 }
+#journey.danger{width:min(96vw,27em);color:#fff3c1;background:#240e37dc;padding:.4em .65em .55em;border-radius:.9em}
+#journey.danger i{margin-top:.25em;background:linear-gradient(to right,#ff4960,#ffad43 var(--xp),#210f33 var(--xp))}
+#journey.danger~#boost{top:calc(var(--pad) + var(--round) + env(safe-area-inset-top) + max(64px,9vmin))}
+#journey.danger~#hint{background:#230c38d9;border:2px solid #ffc67a99;border-radius:2em;padding:.5em 1em;bottom:6%}
 @media(min-aspect-ratio:3/2) and (max-height:520px){
+  #journey.danger{top:calc(var(--pad) + var(--round) + 1px);left:50%;font-size:10px}
+  #journey.danger~#boost{top:calc(var(--pad) + var(--round) + 39px)}
   #overlay[data-state=help] .panel{--u:1.3vh;width:min(90vw,132vh);padding:3vh 4vh}
   #overlay[data-state=help] .primary{--u:1.32vh;margin-top:3vh}
   .bonuses{grid-template-columns:repeat(4,1fr)}

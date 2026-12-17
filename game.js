@@ -20,7 +20,7 @@ const modes=[
   {name:'Классика',brief:'3 жизни',icon:'heart',rules:'Три жизни. Пропущенный фрукт или разрезанная бомба отнимают жизнь.'},
   {name:'Аркада',brief:'60 секунд',icon:'clock',rules:'Набери максимум за 60 секунд. Бомба отнимает 5 секунд. Пропуски не штрафуются.'},
   {name:'Дзен',brief:'Без бомб и спешки',icon:'zen',rules:'Без бомб, жизней и таймера. Заверши раунд в меню паузы.'},
-  {name:'Забег',brief:'Бесконечные волны',icon:'run',rules:'Волны бесконечны. Продержись до конца отсчёта и набери опыт. Фрукт даёт 2 XP, кусочек — 1 XP. Пропуск или удар по бомбе стоит жизни.'}
+  {name:'Забег',brief:'Волны и боссы',icon:'run',rules:'Волны бесконечны. Продержись до конца отсчёта и набери опыт. Фрукт даёт 2 XP, кусочек — 1 XP. Пропуск или удар по бомбе стоит жизни. Каждую третью волну завершает босс.'}
 ];
 const icon=id=>'<svg><use href="#'+id+'"/></svg>';
 function read(key){try{return localStorage.getItem('sliceRush.'+key)}catch{return null}}
@@ -126,7 +126,7 @@ function shop(isBoard){
   };
   sync();
 }
-let run=null;
+let run=null,boss=null;
 function comboMultiplier(){
   const tier=Math.min(4,Math.floor(chain/3));
   return (100+tier*(run?.stats.power??100))/100;
@@ -142,18 +142,21 @@ function stageHud(){
       (run.shields?'<span class="shield">◆'+run.shields+'</span>':'');
   }
   const timer=run.remaining?run.remaining+' с':'Время ✓';
-  const caption='Волна '+(run.index+1)+' · '+timer+' · '+run.xp+'/'+run.stage.goal+' XP';
+  const caption=boss?.intro?'Босс · Волна '+(run.index+1):boss?boss.bossType.name+' · '+boss.hp+'/'+boss.max+' · Удар через '+Math.ceil(boss.attack)+' с':
+    'Волна '+(run.index+1)+' · '+timer+' · '+run.xp+'/'+run.stage.goal+' XP';
   if($('journey').firstElementChild.textContent===caption)return;
   $('journey').firstElementChild.textContent=caption;
-  $('journey').style.setProperty('--xp',100*run.xp/run.stage.goal+'%');
+  $('journey').classList.toggle('danger',!!boss);
+  $('journey').style.setProperty('--xp',100*(boss?boss.hp/boss.max:run.xp/run.stage.goal)+'%');
 }
 function upgrade(){
   const cards=run.offer(),next=run.next;
-  const preview=next.title;
+  const upcoming=(run.index+2)%3===0?bosses.forWave(run.index+2):null;
+  const preview=upcoming?'Босс · '+upcoming.name:next.title;
   dialog('choice','Волна '+(run.index+1)+' пройдена',
     '<p>Выбери улучшение</p><div class="choices"></div>'+
     '<div class="unlock"><canvas width="96" height="96"></canvas><span>Дальше · '+preview+'</span></div>','');
-  document.querySelector('.unlock canvas').getContext('2d').drawImage(slices.skins[next.first],0,0,96,96);
+  document.querySelector('.unlock canvas').getContext('2d').drawImage(slices.skins[upcoming?.kind??next.first],0,0,96,96);
   $('action').hidden=true;
   const list=document.querySelector('.choices');
   for(const {id,title,note,kind,group,change} of cards){
@@ -247,8 +250,8 @@ const howTo='Быстро проведи через весь фрукт паль
 function help(){
   if(mode===3){
     dialog('help','Забег','<p>'+howTo+'</p><p>'+modes[mode].rules+'</p>'+
-      '<p><b>Волна 4</b> · Кокос даёт щит</p><p><b>Волна 5</b> · Гранат даёт 6 XP</p>'+
-      '<p><b>Волна 6</b> · Лунная дыня замедляет фрукты и удваивает очки</p>','Понятно');
+      '<p><b>Бей босса насквозь.</b> Он атакует каждые 8 с. В бою с ним пропускать фрукты безопасно.</p>'+
+      '<p>Кокос даёт щит, гранат — 6 XP, лунная дыня — лёд и двойные очки.</p>','Понятно');
     return;
   }
   dialog('help',modes[mode].name,
@@ -266,7 +269,8 @@ function help(){
   });
 }
 function resetFX(){
-  bodies=[];drops=[];texts=[];flashes=[];juice.clear();
+  $('board').style.transform='';
+  boss=null;bodies=[];drops=[];texts=[];flashes=[];juice.clear();
   ice=rush=extraTime=boost=0;lastTimers='';$('boost').hidden=true;
   freeze=redFlash=shake=finishIn=missGrace=0;
   nextImpact=0;nextFade=.5;
@@ -279,6 +283,7 @@ function start(){
   resetFX();
   run=mode===3?journey.create():null;
   $('journey').hidden=!run;
+  $('journey').classList.remove('danger');
   score=earned=elapsed=boost=wave=chain=chainLeft=fruits=bestChain=recuts=0;
   lives=3;remain=60;nextWave=.12;nextBonus=rand(2,3);bonusOrder=[];lastPattern='';lastSide=0;untilRest=4;
   $('score').textContent=0;$('score').classList.remove('long');
@@ -373,6 +378,7 @@ startButton.textContent='Загрузка…';
 startButton.style.fontSize='calc(var(--u)*3.9)';
 Promise.all([sheet,splash,extra,wood,$('logo')].map(loadTexture)).then(()=>{
   slices.init(sheet,extra);
+  bosses.init();
   volume.init(slices.skins,slices.faces);
   ready=true;boardUI();$('boards').disabled=false;
   startButton.innerHTML=startCaption;
@@ -594,8 +600,10 @@ function burst(x,y,kind,amount,angle=0,strength=0){
   if(drops.length>limits.drops)drops.splice(0,drops.length-limits.drops);
 }
 function penalty(x,y,bomb){
-  if(!bomb && missGrace>0)return;
-  if(!bomb)missGrace=run?run.stats.grace/1000:.52;
+  if(!bomb&&!boss){
+    if(missGrace>0)return;
+    missGrace=run?run.stats.grace/1000:.52;
+  }
   chain=chainLeft=0;
   shake=bomb?18:6;redFlash=bomb?.6:.28;
   if(bomb){
@@ -621,7 +629,7 @@ function strike(f,cut,angle,speed){
     shake=6;updateHud();return;
   }
   const small=f.depth>0;
-  if(!small&&kind>=12){
+  if(!small&&!f.bossType&&kind>=12){
     let msg;
     if(kind===12){ice=duration(5);msg='ЗАМОРОЗКА!'}
     if(kind===13){rush=duration(6);nextWave=elapsed+.32;msg='ЛИВЕНЬ!'}
@@ -639,11 +647,11 @@ function strike(f,cut,angle,speed){
   chain++;chainLeft=chainWindow;bestChain=Math.max(chain,bestChain);
   const multi=comboMultiplier();
   if(run)run.gain(kind,small);
-  const points=Math.round(basePoints(small)*multi*(boost>0?2:1));
+  const points=Math.round(basePoints(small)*multi*(boost>0?2:1))+(f.bossType?100:0);
   score+=points;credit(points);
   const strength=bladePower(speed);
   sound.cut(kind,chain,small,knife,clamp(x/width*2-1,-1,1),strength);
-  $('hint').style.opacity=0;
+  if(!boss)$('hint').style.opacity=0;
   label(x,y-r*.55,'+'+points,small?'#fffac2':'#fff',small?.7:1,small?.3:.46);
   if(chain%8===0){
     label(width/2,height*.32,['СОЧНО!','ОГОНЬ!','УРАГАН!','НЕВЕРОЯТНО!'][Math.min(3,chain/8-1)],'#ffde28',1.04,.52);
@@ -680,11 +688,64 @@ function strike(f,cut,angle,speed){
   updateHud();
 }
 
+function startBoss(){
+  boss=bosses.create(run.index+1);
+  bodies=[boss];texts=[];drops=[];flashes=[];strokes.clear();trails=[];
+  $('hint').style.opacity=0;
+  sound.enterBoss();updateHud();
+}
+function fight(){
+  strokes.clear();trails=[];
+  if(boss.bossType.id==='pirate'){
+    const bomb=trajectory(8,unit*.68,0,0,height*.5,1,0,false,0);
+    bomb.orbit=true;boss.bomb=bomb;bodies.push(bomb);
+    bosses.move(boss,0);
+  }
+  bosses.toss(boss);
+  $('hint').textContent=bosses.hint(boss);
+  $('hint').style.opacity=1;
+  updateHud();
+}
+function updateBoss(dt){
+  if(boss.intro){
+    const before=boss.intro;
+    boss.intro=Math.max(0,before-dt);
+    if(before>.59&&boss.intro<=.59){
+      if(!reduced)shake=clamp(unit*.34,10,20);
+      sound.impact();
+    }
+    if(!boss.intro){$('board').style.transform='';fight()}
+    return;
+  }
+  bosses.move(boss,dt);
+  if(boss.age>=boss.nextToss&&bodies.filter(f=>!f.depth&&f.free).length<3)bosses.toss(boss);
+  const before=Math.ceil(boss.attack);
+  boss.attack-=dt;
+  if(boss.attack<=0){
+    boss.attack+=8;
+    penalty(boss.x,boss.y,false);
+  }
+  if(Math.ceil(boss.attack)!==before)stageHud();
+}
+function damageBoss(f,angle){
+  f.nick=null;
+  if(!bosses.hit(f,angle))return false;
+  if(!f.hp){
+    run.defeated=true;boss=null;
+    return true;
+  }
+  burst(f.x,f.y,f.kind,24,angle,1);shake=4;
+  sound.cut(f.kind,1,false,knife);
+  label(f.x,f.y-f.r,'−1',f.bossType.color,1.3);
+  $('hint').textContent=bosses.hint(f);
+  stageHud();
+  return false;
+}
 function swipe(a,b,speed,motion){
   const dx=b.x-a.x,dy=b.y-a.y;
   const hits=[];
   for(const f of bodies){
-    if(f.delay>0||(f.depth&&(f.age<.1||f.depth>=volume.maxCuts||f.area*f.r*f.r<225)))continue;
+    if(f.delay>0||f.smoke||f.hurt||(f.depth&&(f.age<.1||f.depth>=volume.maxCuts||f.area*f.r*f.r<225)))continue;
     const t=clamp(((f.x-a.x)*dx+(f.y-a.y)*dy)/(dx*dx+dy*dy),0,1);
     const distance=Math.hypot(a.x+dx*t-f.x,a.y+dy*t-f.y);
     const prev=motion.passes.get(f);
@@ -718,7 +779,10 @@ function swipe(a,b,speed,motion){
     const index=bodies.indexOf(f);
     if(index<0)continue;
     const angle=cut?cut.angle+f.angle:Math.atan2(dy,dx);
+    if(f.bossType&&!damageBoss(f,angle))continue;
     bodies.splice(index,1);
+    if(f.orbit)boss.bomb=null;
+    if(f.bossType&&f.bomb)bodies=bodies.filter(other=>other!==f.bomb);
     strike(f,cut,angle,speed);
   }
   motion.pending.length=0;
@@ -770,7 +834,7 @@ function move(e){
     if(moved>=min*.4)m.anchor=b;
     trail.push(b);
   }
-  if(state==='play')swipe(a,b,speed,m);
+  if(state==='play'&&!boss?.intro)swipe(a,b,speed,m);
   if(!m.active)return;
   sound.swoop(speed,knife);
   if(trail.length>72)trail.shift();
@@ -877,24 +941,30 @@ function bladeFlash(f){
   }
 }
 function update(dt){
-  if(state==='play'&&musicOn)sound.music(chain,rush>0,boost>0);
+  if(state==='play'&&musicOn)sound.music(chain,rush>0,boost>0,boss?.bossType.id);
   missGrace-=dt;
   shake=Math.max(0,shake-dt*43);redFlash=Math.max(0,redFlash-dt*1.35);
   const step=dt*(freeze>0?.1:ice>0?.51:1);
   freeze=Math.max(0,freeze-dt);
   if(state==='play'){
+    if(boss?.intro){
+      updateBoss(dt);
+      return;
+    }
     elapsed+=dt;boost-=dt;chainLeft-=dt;ice-=dt;rush-=dt;extraTime-=dt;
     if(elapsed>=nextFade){juice.fade();nextFade=elapsed+.5}
     if(chainLeft<=0)chain=0;
-    if(run){
+    if(boss)updateBoss(dt);
+    else if(run){
       const before=run.remaining;
       run.time+=dt;
       if(before!==run.remaining)stageHud();
       if(run.done)end();
+      else if(run.quota)startBoss();
     }
     if(mode===1){remain-=dt;if(remain<=0)end()}
-    if(elapsed>=nextWave&&state==='play')launch();
-    if((run?wave>=2:elapsed>4))$('hint').style.opacity=0;
+    if(!boss&&elapsed>=nextWave&&state==='play')launch();
+    if(!boss&&(run?wave>=2:elapsed>4))$('hint').style.opacity=0;
     if(Math.floor((elapsed-dt)*10)!==Math.floor(elapsed*10)&&(mode===1||!$('boost').hidden))updateHud();
   }else{
     finishIn-=dt;
@@ -905,6 +975,7 @@ function update(dt){
   }
   for(let i=bodies.length-1;i>=0;i--){
     const f=bodies[i];
+    if(f.bossType||f.orbit)continue;
     const waiting=Math.min(f.delay||0,step);
     if(waiting>0)f.delay-=waiting;
     if(f.delay>0)continue;
@@ -1006,9 +1077,32 @@ function splashJets(f){
   }
   g.restore();
 }
+function drawFruit(f){
+  const {x,y,r,angle,kind}=f;
+  if(!f.depth&&(kind===7||kind===8||kind>=12)){
+    halo(x,y,r*(2+.22*Math.sin(clock*12)),kind===8?'#ff081d':palette[kind][0]);
+    if(kind!==8)for(let i=0;i<6;i++)shine(g,x+Math.cos(i+clock)*r,y+Math.sin(i+clock)*r,r*.16,'#fff671',i);
+  }
+  if(volume.ready&&kind!==7&&kind!==8){
+    const radius=r*(f.depth?Math.sqrt(f.area/Math.PI):1);
+    halo(x+radius*.12,y+radius*.32,radius*1.35,'#13051ac9');
+    return;
+  }
+  g.save();g.translate(x,y);g.rotate(angle);g.scale(r,r);
+  if(!f.depth){
+    g.shadowColor='#18042188';g.shadowBlur=r*.15;g.shadowOffsetY=r*.11;
+  }
+  g.drawImage(f.skin,-1.44-f.cx,-1.44-f.cy,2.88,2.88);
+  if(kind===8)shine(g,.65,-1.33,.16+.1*Math.sin(clock*36),'#fffa83',clock*6);
+  g.restore();
+}
 function gameArt(){
   g.save();
-  if(shake&&!reduced)g.translate(rand(-shake,shake),rand(-shake,shake));
+  if(shake&&!reduced&&(state==='play'||state==='ending')){
+    const dx=rand(-shake,shake),dy=rand(-shake,shake);
+    g.translate(dx,dy);
+    if(boss?.intro)$('board').style.transform='translate('+dx+'px,'+dy+'px) scale(1.09)';
+  }else if($('board').style.transform)$('board').style.transform='';
   if(ice>0||rush>0){
     const glow=g.createRadialGradient(width*.5,height*.5,unit*2,width*.5,height*.5,Math.hypot(width,height)*.5);
     glow.addColorStop(0,'transparent');glow.addColorStop(1,ice>0?'#29bffb70':'#ff640068');
@@ -1018,28 +1112,21 @@ function gameArt(){
     g.globalAlpha=redFlash;g.fillStyle='#ff1436';g.fillRect(-25,-25,width+50,height+50);g.globalAlpha=1;
   }
   for(const f of flashes)if(!f.boom)splashJets(f);
-  for(const f of bodies){
-    if(f.delay>0)continue;
-    const {x,y,r,angle,kind}=f;
-    if(!f.depth&&(kind===7||kind===8||kind>=12)){
-      halo(x,y,r*(2+.22*Math.sin(clock*12)),kind===8?'#ff081d':palette[kind][0]);
-      if(kind!==8)for(let i=0;i<6;i++)shine(g,x+Math.cos(i+clock)*r,y+Math.sin(i+clock)*r,r*.16,'#fff671',i);
-    }
-    if(volume.ready&&kind!==7&&kind!==8){
-      const radius=r*(f.depth?Math.sqrt(f.area/Math.PI):1);
-      halo(x+radius*.12,y+radius*.32,radius*1.35,'#13051ac9');
-      continue;
-    }
-    g.save();g.translate(x,y);g.rotate(angle);g.scale(r,r);
-    if(!f.depth){
-      g.shadowColor='#18042188';g.shadowBlur=r*.15;g.shadowOffsetY=r*.11;
-    }
-    g.drawImage(f.skin,-1.44-f.cx,-1.44-f.cy,2.88,2.88);
-    if(kind===8)shine(g,.65,-1.33,.16+.1*Math.sin(clock*36),'#fffa83',clock*6);
-    g.restore();
+  // Keep the boss, its directional shield and its bomb above both renderers.
+  const targets=boss?bodies.filter(f=>!f.bossType&&!f.orbit):bodies;
+  for(const f of targets)if(!(f.delay>0))drawFruit(f);
+  const pose=boss&&bosses.pose(boss);
+  if(pose)bosses.aura(g,pose);
+  const visible=pose&&!pose.smoke;
+  volume.draw(g,visible?[...targets,pose]:targets,width,height,dpr);
+  for(const f of targets)if(f.nick)slices.drawNick(g,f);
+  if(visible){
+    if(!volume.ready)bosses.fallback(g,pose);
+    bosses.front(g,pose);
+    if(boss.nick&&!boss.smoke)slices.drawNick(g,boss);
+    if(boss.bomb)drawFruit(boss.bomb);
+    if(boss.intro)lettering(boss.bossType.name.toUpperCase(),width/2,height*.79,Math.min(unit*.94,width*.074),boss.bossType.color,-.045);
   }
-  volume.draw(g,bodies,width,height,dpr);
-  for(const f of bodies)if(f.nick)slices.drawNick(g,f);
   for(const d of drops){
     const r=d.size*Math.min(1,d.life*4);
     if(d.type==='spark'){shine(g,d.x,d.y,r*1.8,'#fff5b7',clock*5);continue}
@@ -1068,12 +1155,13 @@ function gameArt(){
     lettering(t.msg,clamp(t.x,margin,width-margin),Math.max(size,t.y),size,t.color,t.tilt);
   }
   g.restore();
-  if(chain>=2&&chainLeft>0){
+  if(!boss?.intro&&chain>=2&&chainLeft>0){
+    const offset=boss?height*.11:0;
     const size=unit*.61*(1+.18*Math.max(0,(chainLeft-chainWindow+.18)/.18));
     const multi=comboMultiplier();
-    lettering('КОМБО '+chain+(multi>1?'  ×'+String(multi).replace('.',','):''),width*.5,height*.844,size,'#ffe93b',-.052);
-    g.fillStyle='#260c45aa';g.fillRect(width*.5-unit*2.15,height*.902,unit*4.3,5);
-    g.fillStyle='#fff371';g.fillRect(width*.5-unit*2.15,height*.902,unit*4.3*chainLeft/chainWindow,5);
+    lettering('КОМБО '+chain+(multi>1?'  ×'+String(multi).replace('.',','):''),width*.5,height*.844-offset,size,'#ffe93b',-.052);
+    g.fillStyle='#260c45aa';g.fillRect(width*.5-unit*2.15,height*.902-offset,unit*4.3,5);
+    g.fillStyle='#fff371';g.fillRect(width*.5-unit*2.15,height*.902-offset,unit*4.3*chainLeft/chainWindow,5);
   }
 }
 let previous=performance.now();

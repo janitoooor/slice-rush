@@ -107,6 +107,38 @@ const sound = (() => {
       for(let i=0;i<5;i++)grain(3400-i*340,.012+i*.038,.072,.46-i*.04);
     }
   }
+  // The opening phrase leads into a repeating battle theme. Each step is
+  // scheduled by the frame loop so pausing also stops the arrangement.
+  const themes={
+    king:{step:.172,root:98,lead:'sawtooth',intro:[0,7,12,16,19,null,19,24],
+      riff:[12,null,16,19,14,12,7,null,12,16,19,24,23,19,16,14],bass:[0,5,7,2]},
+    frost:{step:.138,root:147,lead:'bell',intro:[31,26,22,19,15,12,7,3],
+      riff:[12,19,27,19,24,19,26,19,10,17,26,17,22,17,24,17],bass:[0,3,-2,-5]},
+    pirate:{step:.156,root:110,lead:'triangle',intro:[7,7,7,12,null,15,17,19],
+      riff:[12,15,19,19,17,15,10,14,17,17,15,14],bass:[0,0,-2,-2],meter:3},
+    ninja:{step:.115,root:123.47,lead:'square',intro:[24,null,19,17,null,12,13,12],
+      riff:[12,null,13,12,null,19,null,17,12,13,null,7,8,null,7,null],bass:[0,-4,0,1]}
+  };
+  function battle(theme,step,delay){
+    const {lead,root,step:len,riff,intro,bass,meter=4}=theme;
+    const i=step-intro.length,n=i<0?intro[step]:riff[i%riff.length];
+    const tone=key=>root*2**(key/12);
+    if(n!==null){
+      const f=tone(n);
+      if(lead==='bell')mallet(f,.115,delay);
+      else{
+        const amp=lead==='triangle'?.16:.062;
+        voice(lead,f*1.012,f,len*1.55,amp,delay,.012);
+        voice('sine',f/2,f/2,len*1.6,.09,delay);
+      }
+    }
+    if(i%meter===0){
+      const low=tone(i<0?0:bass[Math.floor(i/meter)%bass.length])/2;
+      voice('sine',155,42,.22,.33,delay);
+      voice('triangle',low,low,len*2.9,.18,delay,.01);
+    }else if(i>0)voice('noise',i%2?7000:2100,630,.09,i%2?.035:.09,delay);
+    return len;
+  }
   return {unlock,toggle,
     click(){voice('sine',455,870,.12,.19);mallet(1046,.08,.04)},
     start(){[392,523,659,784].forEach((n,i)=>mallet(n,.17,i*.065));beat=0;next=0;energy=0},
@@ -148,11 +180,20 @@ const sound = (() => {
       mallet(330*scale[Math.min(combo-1,7)],.095*amp,.025);
       if(combo%8===0) [659,784,988].forEach((n,i)=>mallet(n,.09,.08+i*.06));
     },
-    music(chain,rush,double) {
+    enterBoss(){beat=0;next=0;energy=0},
+    impact(){
+      voice('sine',166,35,.54,.48);
+      voice('noise',900,74,.38,.32);
+    },
+    music(chain,rush,double,bossId) {
       if(!enabled || !ctx) return;
       if(next<ctx.currentTime) next=ctx.currentTime+.01;
       if(next>ctx.currentTime+.095) return;
       const delay=next-ctx.currentTime, i=beat%16;
+      if(bossId){
+        next+=battle(themes[bossId],beat++,delay);
+        return;
+      }
       // Move toward the new tempo on the beat. Let the instruments fall
       // away gradually after a combo breaks instead of restarting the loop.
       const target=Math.min(1,chain/20+(rush?.16:0)+(double?.09:0));
