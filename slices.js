@@ -210,8 +210,33 @@ const slices = (() => {
     const mid=(end+start)/2;
     return {parts,x:a.x+u*mid,y:a.y+v*mid,w:(end-start)/2,angle:Math.atan2(v,u)};
   }
+  // Cut on a real chord even when the edge of the blade, rather than its
+  // centre, touches the peel. Require travel past both sides of the fruit.
+  function sweep(f,from,to,reach){
+    const a=local(f,from),b=local(f,to);
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+    if(len<1.2)return;
+    const u=dx/len,v=dy/len;
+    const start=-(a.x*u+a.y*v),offset=a.y*u-a.x*v;
+    if(Math.abs(offset)>.8+reach/f.r)return;
+    const edge=Math.sqrt(Math.max(.36,1-offset*offset));
+    if(start<edge||len-start<edge)return;
+    const d=Math.max(-.68,Math.min(.68,offset));
+    return chord(f,-d*v,d*u,u,v);
+  }
+  function chord(f,x,y,u,v){
+    return split(f,{x:x-u*3,y:y-v*3},{x:x+u*3,y:y+v*3});
+  }
+  function tear(f,pass){
+    const a=pass.start,b=pass.tip;
+    const angle=Math.atan2(b.y-a.y,b.x-a.x);
+    return chord(f,0,0,Math.cos(angle),Math.sin(angle));
+  }
   function drawNick(g,f){
-    const {start,tip}=f.nick;
+    for(const mark of f.scars||[])if(mark!==f.nick)drawMark(g,f,mark);
+    drawMark(g,f,f.nick);
+  }
+  function drawMark(g,f,{start,tip}){
     const dx=tip.x-start.x,dy=tip.y-start.y,len=Math.hypot(dx,dy);
     const w=Math.min(.13,len*.22);
     g.save();
@@ -247,5 +272,5 @@ const slices = (() => {
     g.fillStyle='#fff9b4';g.fillRect(-w,0,2*w,.025);
     return g.canvas;
   }
-  return {init,skins,faces,shapes,trace,split,drawNick,paint};
+  return {init,skins,faces,shapes,trace,split,sweep,tear,drawNick,paint};
 })();

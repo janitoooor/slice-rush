@@ -58,10 +58,10 @@ async function check(browser,file){
     pick(3);assert(basePoints(true)===7&&wallet.coins===0,'Serrated');
     pick(0);act();
     // Deterministic timed pointer samples. The test runs within a single frame.
-    function line(x,y,endX,endY,steps=12,ms=75){
+    function line(x,y,endX,endY,steps=12,ms=75,contact={}){
       strokes.set(1,[{x,y,ms:0,t:clock}]);
       for(let i=1;i<=steps;i++)move({pointerId:1,clientX:x+(endX-x)*i/steps,
-        clientY:y+(endY-y)*i/steps,timeStamp:ms*i/steps});
+        clientY:y+(endY-y)*i/steps,timeStamp:ms*i/steps,...contact});
       strokes.delete(1);
     }
     function target(kind,r=40,x=190){
@@ -99,8 +99,29 @@ async function check(browser,file){
     bodies=[];target(2,35,100);target(1,35,230);
     line(10,400,350,400,1);
     assert(fruits===3,'Multi-cut');
+    start();
+    const marked=target(0,55);
+    line(60,400,190,400,64);
+    assert(marked.scars.length===1&&!score,'One swipe counts once');
+    line(190,400,285,400);
+    assert(fruits===1&&score===10&&chain===1,'Continue from inside');
+    bodies=[];target(0,55);
+    line(60,400,158,400);line(320,400,222,400);
+    assert(fruits===1&&bodies[0].scars.length===2,'Two shallow cuts');
+    line(190,265,190,370);
+    assert(fruits===2&&score===20,'Third shallow cut');
+    bodies=[];target(11,22);
+    const finger={pointerType:'touch',width:36,height:38};
+    line(70,430,330,430);
+    assert(fruits===2,'Beyond mouse edge');
+    line(70,430,330,430,24,90,finger);
+    assert(fruits===3,'Finger footprint');
+    bodies=[];target(11,22);
+    line(70,426,330,426,24,90,{pointerType:'touch',width:1,height:1});
+    assert(fruits===4,'Touch fallback');
     mode=1;start();target(8);line(170,400,210,400);
-    assert(remain===60,'Bomb jitter');
+    line(70,440,330,440,24,90,finger);
+    assert(remain===60,'Bomb jitter and near miss');
     line(40,400,340,400);
     assert(remain===55,'Arcade bomb');
     mode=0;start();target(8);line(40,400,340,400);

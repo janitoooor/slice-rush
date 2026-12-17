@@ -246,7 +246,7 @@ function dialog(s,title,html,action,back){
   $('back').hidden=!back;$('back').textContent=back||'';
   setState(s);
 }
-const howTo='Быстро проведи через весь фрукт пальцем или с зажатой кнопкой мыши. Неполный взмах оставит надрез.';
+const howTo='Быстро проведи через весь фрукт пальцем или с зажатой кнопкой мыши. Два глубоких или три мелких надреза тоже разорвут фрукт.';
 function help(){
   if(mode===3){
     dialog('help','Забег','<p>'+howTo+'</p><p>'+modes[mode].rules+'</p>'+
@@ -741,6 +741,21 @@ function damageBoss(f,angle){
   stageHud();
   return false;
 }
+function bladeReach(e,dx,dy){
+  // Project the contact ellipse across the swipe. Some phones report 1×1.
+  const finger=e.pointerType==='touch'?Math.hypot((e.width||1)*dy,(e.height||1)*dx)/(2*Math.hypot(dx,dy)):0;
+  return Math.max(clamp(unit*.18,6,16),e.pointerType==='touch'?clamp(finger,11,22):0);
+}
+function scoreNick(f,pass,motion){
+  if(!f.scars)f.scars=[];
+  if(!motion.marked.has(f)){
+    motion.marked.add(f);
+    f.scars.push(pass);
+  }
+  // The same pass grows as more input arrives, but only counts once.
+  const damage=f.scars.reduce((sum,p)=>sum+(Math.hypot(p.tip.x-p.start.x,p.tip.y-p.start.y)>=.75?1.5:1),0);
+  return damage>=3?slices.tear(f,pass):null;
+}
 function swipe(a,b,speed,motion){
   const dx=b.x-a.x,dy=b.y-a.y;
   const hits=[];
@@ -749,7 +764,7 @@ function swipe(a,b,speed,motion){
     const t=clamp(((f.x-a.x)*dx+(f.y-a.y)*dy)/(dx*dx+dy*dy),0,1);
     const distance=Math.hypot(a.x+dx*t-f.x,a.y+dy*t-f.y);
     const prev=motion.passes.get(f);
-    if(!prev&&distance>f.r*2.2)continue;
+    if(!prev&&distance>f.r*2.2+motion.reach)continue;
     if(f.kind===7||f.kind===8){
       if(distance<=f.r*(f.kind===8?.83:.95))hits.push({f,t,cut:null});
       continue;
@@ -761,15 +776,30 @@ function swipe(a,b,speed,motion){
     const pass=slices.trace(f,a,b,prev);
     if(!pass||pass.exited)motion.passes.delete(f);
     else motion.passes.set(f,pass);
-    if(!pass)continue;
-    const {start,tip}=pass;
-    const length=Math.hypot(tip.x-start.x,tip.y-start.y);
-    const moved=Math.hypot(b.x-pass.x,b.y-pass.y);
-    if(!f.depth&&length*f.r>7&&moved>7)f.nick={start,tip};
-    // A moving fruit crossing a nearly stationary pointer is not a swipe.
-    if(!pass.entered||!pass.exited||moved<length*f.r*.72)continue;
-    const cut=slices.split(f,start,tip);
+    let cut;
+    if(pass){
+      const {start,tip}=pass;
+      const length=Math.hypot(tip.x-start.x,tip.y-start.y);
+      const moved=Math.hypot(b.x-pass.x,b.y-pass.y);
+      if(!f.depth&&length*f.r>7&&moved>7){
+        f.nick=pass;
+        if(!f.bossType&&length>=.32&&moved>=length*f.r*.65)motion.wounds.set(f,pass);
+      }
+      if(pass.entered&&pass.exited&&moved>=length*f.r*.72)cut=slices.split(f,start,tip);
+    }
+    if(!cut&&!f.depth&&!f.bossType){
+      if(!motion.guides.has(f))motion.guides.set(f,a);
+      cut=slices.sweep(f,motion.guides.get(f),b,motion.reach);
+    }
     if(cut)hits.push({f,t,cut});
+  }
+  if(motion.active){
+    for(const [f,pass] of motion.wounds){
+      if(!bodies.includes(f))continue;
+      const cut=scoreNick(f,pass,motion);
+      if(cut)hits.push({f,t:1,cut});
+    }
+    motion.wounds.clear();
   }
   // Bank crossings until this same gesture clears the minimum distance.
   for(const hit of hits.sort((a,b)=>a.t-b.t))motion.pending.push(hit);
@@ -795,7 +825,7 @@ function swipe(a,b,speed,motion){
   }
 }
 const bladePower=speed=>clamp(speed/(unit*30),0,1);
-const minSwipe=()=>clamp(unit*1.7,60,128);
+const minSwipe=()=>clamp(unit*1.5,54,112);
 function point(e){return {x:e.clientX,y:e.clientY,t:clock,ms:e.timeStamp}}
 scene.onpointerdown=e=>{
   if((state!=='play'&&state!=='menu')||e.button!==0)return;
@@ -816,16 +846,18 @@ function move(e){
   // or reversal starts a fresh gesture, even if the finger stays down.
   const min=minSwipe(),prev=trail.motion;
   const reverse=prev&&(b.x-a.x)*prev.dx+(b.y-a.y)*prev.dy<0;
-  if(!prev||reverse||b.ms-a.ms>120||(!prev.active&&b.ms-prev.anchor.ms>180)||
+  if(!prev||reverse||b.ms-a.ms>120||(!prev.active&&b.ms-prev.anchor.ms>220)||
      (prev.active&&b.ms-prev.anchor.ms>100)){
-    trail.motion={anchor:a,active:false,path:[a],passes:new Map(),pending:[]};
+    trail.motion={anchor:a,active:false,path:[a],passes:new WeakMap(),pending:[],
+      guides:new WeakMap(),wounds:new Map(),marked:new WeakSet()};
   }
   const m=trail.motion;
   m.dx=b.x-a.x;m.dy=b.y-a.y;
+  b.reach=m.reach=bladeReach(e,m.dx,m.dy);
   const moved=Math.hypot(b.x-m.anchor.x,b.y-m.anchor.y);
   if(!m.active){
     m.path.push(b);
-    if(moved>=min&&b.ms-m.anchor.ms<=180&&speed>=min*4){
+    if(moved>=min&&b.ms-m.anchor.ms<=220&&speed>=min*3){
       m.active=true;m.anchor=b;
       trail.length=0;trail.push(...m.path);
       m.path=null;
@@ -878,7 +910,7 @@ function drawTrails(){
       spine.push({x:tail.x,y:tail.y,nx:last.nx,ny:last.ny,d:length});
     }
     const tool=knives[knife];
-    const width=.85*tool.width*Math.min(thickness,length*.16)*Math.sqrt(fade);
+    const width=Math.min(Math.max(tool.width*thickness,tip.reach),length*.24)*Math.sqrt(fade);
     for(const p of spine){
       const u=p.d/length;
       p.radius=width*Math.min(1,u*7)*Math.pow(1-u,.82);
